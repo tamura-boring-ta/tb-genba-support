@@ -1,0 +1,1922 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3b5a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TB現場調査サポート">
+<title>TB現場調査サポート</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<link rel="stylesheet" crossorigin="anonymous" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* スマホ：地図を全面に、下から操作板がせり上がる。広い画面：左に操作板 */
+:root{
+  --paper:#f7f5f0; --card:#ffffff; --ink:#22201c; --muted:#6d685e; --line:#e2ddd2;
+  --navy:#1f3b5a; --accent:#a0522d;
+  --shadow:0 6px 24px rgba(30,25,15,.18);
+  --f-title:"Shippori Mincho B1","Yu Mincho",serif;
+  --f-body:"Zen Kaku Gothic New","Yu Gothic","Hiragino Sans","Meiryo",sans-serif;
+  --peek:150px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#1b1a17; --card:#25231f; --ink:#eee9df; --muted:#a9a295; --line:#3a3731;
+  --navy:#2d5680; --accent:#e0a070;
+  --shadow:0 6px 24px rgba(0,0,0,.5); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#1b1a17; --card:#25231f; --ink:#eee9df; --muted:#a9a295; --line:#3a3731;
+  --navy:#2d5680; --accent:#e0a070;
+  --shadow:0 6px 24px rgba(0,0,0,.5); color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--paper);color:var(--ink);font:15px/1.6 var(--f-body);-webkit-tap-highlight-color:transparent}
+#map{position:fixed;inset:0;background:#dfe6ea}
+button{font:inherit;color:inherit}
+
+/* 上の名札 */
+#brand{position:fixed;z-index:1000;top:calc(10px + env(safe-area-inset-top));left:12px;
+  background:var(--card);border-radius:999px;box-shadow:var(--shadow);padding:6px 14px 6px 10px;display:flex;align-items:center;gap:8px}
+#brand .mark{min-width:22px;height:22px;padding:0 4px;border-radius:6px;background:var(--navy);display:grid;place-items:center;color:#fff;font:800 11px/1 var(--f-title)}
+#brand b{font:800 16px/1 var(--f-title);letter-spacing:.06em}
+#brand span{font-size:11px;color:var(--muted)}
+
+/* 右の丸ボタン */
+#fabs{position:fixed;z-index:1000;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px}
+.fab{width:46px;height:46px;border-radius:50%;border:0;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;cursor:pointer}
+.fab svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fab:active{transform:scale(.94)}
+.fab.on{background:#1a73e8}.fab.on svg{stroke:#fff}
+.fab.wait svg{animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.3}}
+/* 現在地 */
+.me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 1px #0003,0 0 0 8px rgba(26,115,232,.18)}
+.offline-badge{position:fixed;z-index:1000;left:12px;top:calc(56px + env(safe-area-inset-top));background:#5f4b1e;color:#fff;
+  font-size:11.5px;padding:3px 10px;border-radius:999px;display:none}
+body.offline .offline-badge{display:block}
+.btn{display:inline-block;border:1px solid var(--line);background:transparent;border-radius:10px;padding:7px 14px;font-size:13px;cursor:pointer;margin-top:6px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.box{background:var(--paper);border-radius:10px;padding:10px 12px;font-size:12.5px;margin:8px 0}
+h3{font-size:13.5px;margin:18px 0 4px}
+.leaflet-control-zoom{display:none}
+
+/* 下の操作板 */
+#sheet{position:fixed;z-index:1001;left:0;right:0;bottom:0;height:88dvh;background:var(--card);
+  border-radius:18px 18px 0 0;box-shadow:0 -4px 24px rgba(30,25,15,.16);display:flex;flex-direction:column;
+  transform:translateY(calc(88dvh - var(--peek)));transition:transform .28s cubic-bezier(.2,.8,.2,1);touch-action:none}
+#sheet.half{transform:translateY(calc(88dvh - 46dvh))}
+#sheet.full{transform:translateY(0)}
+#sheet.dragging{transition:none}
+#grip{padding:8px 0 2px;cursor:grab;flex:none}
+#grip::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
+#tabs{display:flex;gap:4px;padding:6px 12px 8px;flex:none;border-bottom:1px solid var(--line)}
+#tabs button{flex:1;border:0;background:transparent;padding:7px 0;border-radius:10px;font-size:13.5px;font-weight:500;color:var(--muted);cursor:pointer}
+#tabs button[aria-selected=true]{background:var(--ink);color:var(--card)}
+#body{flex:1;overflow-y:auto;padding:12px 16px calc(24px + env(safe-area-inset-bottom));touch-action:pan-y;overscroll-behavior:contain}
+.pane{display:none}.pane.on{display:block}
+h2{font:700 15px/1.4 var(--f-title);letter-spacing:.05em;margin:0 0 8px}
+.note{font-size:12px;color:var(--muted)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:0 -16px 10px;padding-left:16px;padding-right:16px;scrollbar-width:none}
+.chips button{flex:none;border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 12px;font-size:12.5px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* 地質 */
+.geo-card{display:flex;gap:12px;align-items:flex-start}
+.geo-sw{flex:none;width:44px;height:44px;border-radius:10px;border:1px solid #0002}
+.geo-name{font-weight:700;font-size:16px;line-height:1.45}
+.geo-age{font-size:13px;margin-top:2px}
+.tag{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:999px;background:var(--paper);border:1px solid var(--line);margin-top:6px}
+.hint{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13.5px}
+.hint svg{flex:none;width:28px;height:28px;stroke:var(--muted);fill:none;stroke-width:1.6}
+
+
+/* 地図設定 */
+.seg{display:flex;background:var(--paper);border-radius:10px;padding:3px;gap:3px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:transparent;border-radius:8px;padding:8px 0;font-size:13px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.12);font-weight:700}
+.field{display:flex;align-items:center;gap:12px;margin:10px 0}
+.field input[type=range]{flex:1}
+.switch{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.switch input{width:20px;height:20px;accent-color:var(--accent)}
+.credit{margin-top:16px;font-size:11px;color:var(--muted);line-height:1.7}
+.credit b{font-weight:700;color:var(--ink)}
+/* 地図の出典の帯：操作板の上の縁にくっつけ、操作板と一緒に動く（地図の画面にいつも見える） */
+#mapcredit{position:absolute;left:0;right:0;bottom:100%;margin:0;padding:3px 10px 4px;border:0;text-align:left;cursor:pointer;
+  background:rgba(255,255,255,.88);color:#3a372f;font:10px/1.45 var(--f-body);backdrop-filter:blur(2px)}
+#mapcredit span{white-space:nowrap}
+#mapcredit .wide-only{display:none}
+.leaflet-control-attribution{display:none}
+
+.tpop .vrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.tpop .vrow input{font:inherit;font-size:12px;padding:2px 4px}
+.vdone{color:#8a6500;font-weight:700;font-size:12px}
+.leaflet-popup-content{font-family:var(--f-body);font-size:13px;margin:10px 14px}
+.leaflet-control-attribution{font-size:10px}
+
+/* お知らせ */
+#toast{position:fixed;z-index:1260;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%) translateY(-10px);
+  background:var(--ink);color:var(--card);padding:8px 14px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;max-width:calc(100% - 32px)}
+#toast.on{opacity:1;transform:translateX(-50%)}
+#err{display:none;background:#fde8e6;color:#8a1c12;border:1px solid #e0a39c;padding:8px 10px;border-radius:8px;font-size:12.5px;margin-bottom:10px}
+
+/* 歩いた道の記録 */
+.rec-card{background:var(--paper);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.rec-state{font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px}
+.rec-state.on::before{content:"";width:10px;height:10px;border-radius:50%;background:#d93025;animation:blink 1.2s infinite}
+.rec-state.paused::before{content:"";width:10px;height:10px;border-radius:2px;background:var(--muted)}
+.rec-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.rec-nums div{display:flex;flex-direction:column}
+.rec-nums b{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.rec-nums span{font-size:11px;color:var(--muted)}
+.rec-btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn.big{flex:1;padding:11px 0;font-size:14.5px;font-weight:700;margin-top:0}
+.tracks{list-style:none;margin:0;padding:0}
+.tracks li{padding:10px 0;border-bottom:1px solid var(--line)}
+.tracks .tn{font-weight:700;font-size:14px}
+.tracks .ts{font-size:12px;color:var(--muted)}
+.tracks .ta{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.tracks .ta .btn{margin-top:0;padding:5px 12px;font-size:12.5px}
+/* 電波なし用に地図を保存 */
+#dl-box{margin-top:8px}
+#dl-box .dl-how{margin:0 0 8px;font-size:13px}
+#dl-box .dl-detail{display:block}
+#dl-box .dl-detail .seg{margin:4px 0 6px}
+/* 進み具合は画面の上に浮かせる（スマホでは保存中に操作板が下がるため） */
+#dl-prog{position:fixed;z-index:1050;left:50%;transform:translateX(-50%);top:calc(62px + env(safe-area-inset-top));width:min(92vw,380px);
+  background:var(--card);color:var(--ink);border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.25);padding:10px 12px;font-size:13px}
+#dl-prog .btn{margin:6px 0 0;padding:5px 14px}
+#dl-prog .dl-bar{height:8px;border-radius:4px;background:var(--paper);overflow:hidden;margin-bottom:4px}
+#dl-prog .dl-bar i{display:block;height:100%;width:0;background:#e65100;transition:width .2s}
+.tracks .empty{color:var(--muted);font-size:13px;border:0}
+#rec-pill{position:fixed;z-index:1000;left:12px;bottom:calc(var(--peek) + 46px);border:0;border-radius:999px;background:#d93025;color:#fff;
+  font-size:13px;font-weight:700;padding:7px 14px;box-shadow:var(--shadow);display:flex;gap:8px;align-items:center;cursor:pointer}
+#rec-pill::before{content:"";width:9px;height:9px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
+#rec-pill.paused{background:#5f6368}#rec-pill.paused::before{animation:none;border-radius:2px}
+
+/* 記録中の写真 */
+.fab.cam{background:#e65100}.fab.cam svg{stroke:#fff}
+.photo-strip{display:flex;gap:6px;overflow-x:auto;margin:10px 0 2px;scrollbar-width:none}
+.photo-strip img{flex:none;width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer}
+.photo-strip img.k{border-color:var(--kc)}
+/* 写真の種類の色見本（記録の板） */
+.plegend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--muted);margin:4px 0 2px}
+.plegend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:3px;vertical-align:-1px;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.photo-strip .ph-note{font-size:12px;color:var(--muted);align-self:center}
+.pmk{width:44px;height:44px}
+.pmk svg{width:44px;height:44px;overflow:visible;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.ppop{width:220px}
+.ppop img{width:100%;max-height:140px;object-fit:cover;border-radius:6px;display:block;margin-bottom:6px;cursor:zoom-in}
+.ppop .pr{font-size:12.5px;line-height:1.55}
+.ppop .pa{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.ppop .pa button{font:inherit;font-size:12px;border:1px solid #ccc;background:#fff;border-radius:6px;padding:3px 8px;cursor:pointer}
+.ppop .hed{margin-top:6px;padding:6px;background:#fff7ee;border-radius:6px}
+.ppop .hed input{width:100%}
+.leaflet-popup-content:has(.ppop){max-height:46dvh;overflow-y:auto;overscroll-behavior:contain}
+.ppop .memo{margin-top:5px;padding-top:5px;border-top:1px dashed #ddd;font-size:12.5px;line-height:1.55}
+.ppop .memo b{color:#7a3b00}
+/* 写真のメモ（撮影者が書く欄） */
+:is(#memo,#kindpick){position:fixed;inset:0;z-index:1150;background:rgba(20,18,15,.45);display:flex;align-items:flex-end;justify-content:center}
+:is(#memo,#kindpick) .memo-box{width:100%;max-width:520px;max-height:92dvh;overflow-y:auto;background:var(--card);border-radius:16px 16px 0 0;
+  padding:14px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -4px 24px rgba(0,0,0,.25)}
+:is(#memo,#kindpick) .memo-head{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+:is(#memo,#kindpick) .memo-head img{width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none}
+#memo label{display:block;font-size:13px;font-weight:700;margin-top:10px}
+#memo label span{font-weight:400;color:var(--muted);font-size:11.5px;margin-left:6px}
+#memo input,#memo textarea{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;font-weight:400;color:var(--ink);
+  background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
+:is(#memo,#kindpick) .memo-btns{display:flex;gap:8px;margin-top:14px}
+:is(#memo,#kindpick) .memo-btns .btn{flex:1;margin-top:0;padding:11px 0;font-size:14.5px;font-weight:700}
+/* 写真の種類（先に選んでからメモを書く） */
+:is(#memo,#kindpick) .kinds{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+:is(#memo,#kindpick) .kinds button{flex:1 1 0;min-width:56px;font:inherit;font-size:15px;font-weight:700;padding:10px 0;border-radius:10px;cursor:pointer;
+  border:2px solid var(--line);background:var(--paper);color:var(--ink)}
+:is(#memo,#kindpick) .kinds button{border-left:8px solid var(--kc,#999)}
+:is(#memo,#kindpick) .kinds button[aria-pressed=true]{background:var(--kc,#e65100);border-color:var(--kc,#e65100);color:#fff}
+#memo .geo-only[hidden]{display:none}
+#kindpick .kinds button{padding:18px 0;font-size:17px}
+#kindpick .kp-step{font-size:12px;color:var(--muted);margin-top:10px}
+#memo .kinds.need button{border-color:#e65100}
+#memo .memo-fields[aria-disabled=true]{opacity:.4;pointer-events:none}
+#memo .kind-hint{font-size:12px;color:#b3261e;margin-top:6px}
+/* 写真を残している間の知らせ（大きな写真は数秒かかるため、固まったように見えないように） */
+#photo-busy{position:fixed;inset:0;z-index:1240;background:rgba(20,18,15,.35);display:flex;align-items:center;justify-content:center}
+#photo-busy .pb-box{background:var(--card);color:var(--ink);border-radius:14px;padding:16px 22px;font-size:15px;font-weight:700;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+#photo-busy .spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:#e65100;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ppop .kind{display:inline-block;background:var(--kc,#e65100);color:#fff;border-radius:6px;padding:0 7px;font-size:12px;font-weight:700;margin-right:4px}
+/* 写真への書き込み（矢印・丸・自由線・番号） */
+#draw{position:fixed;inset:0;z-index:1250;background:#151412;color:#eee;display:flex;flex-direction:column;touch-action:none}
+#draw .dw-top{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
+#draw .dw-top span{flex:1;text-align:center;font-weight:700;font-size:15px}
+#draw .dw-stage{flex:1;min-height:0;display:grid;place-items:center;padding:4px}
+#draw canvas{touch-action:none;display:block;box-shadow:0 0 0 1px #333}
+#draw .dw-bar{display:flex;gap:6px;padding:6px 10px;flex-wrap:wrap;justify-content:center}
+#draw .dw-bar:last-child{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+#draw button{font:inherit;font-size:14px;border:1px solid #555;background:#26241f;color:#eee;border-radius:10px;padding:8px 12px;cursor:pointer;min-width:44px}
+#draw button[aria-pressed=true]{background:#f2efe7;color:#151412;border-color:#f2efe7;font-weight:700}
+#draw .dw-top .primary{background:#e65100;border-color:#e65100;color:#fff;font-weight:700}
+#draw button.sw{width:36px;height:36px;min-width:0;padding:0;border-radius:50%;border:3px solid #555}
+#draw button.sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px #e65100}
+#draw button:disabled{opacity:.35;cursor:default}
+/* ポケットモード：真っ黒な画面で記録を続ける（画面は点いたまま。さわっても反応しない） */
+#pocket{position:fixed;inset:0;z-index:1300;background:#000;color:#4d4d4d;display:flex;align-items:center;justify-content:center;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#pocket .pk-box{text-align:center;font-variant-numeric:tabular-nums;transition:transform 1s}
+#pocket .pk-state{font-size:15px;color:#7a2a20}
+#pocket .pk-km{font-size:44px;font-weight:700;color:#5a5a5a;margin-top:6px}
+#pocket .pk-time{font-size:18px}
+#pocket .pk-clock{font-size:15px;margin-top:10px}
+#pocket .pk-hint{font-size:13px;margin-top:28px}
+#pocket .pk-bar{width:180px;height:4px;background:#1a1a1a;border-radius:2px;margin:10px auto 0;overflow:hidden}
+#pocket .pk-bar span{display:block;height:100%;width:0;background:#5a5a5a}
+#pocket.holding .pk-bar span{width:100%;transition:width 2s linear}
+#viewer{position:fixed;inset:0;z-index:1200;background:#000;display:flex;flex-direction:column}
+#viewer img{flex:1;min-height:0;width:100%;object-fit:contain}
+#viewer .vbar{color:#fff;font-size:13px;padding:10px 14px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#viewer .vbar span{flex:1;min-width:160px}
+#viewer button{font:inherit;font-size:13px;border:1px solid #fff6;background:transparent;color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
+
+/* 広い画面（パソコン）では左に固定 */
+@media (min-width:900px){
+  #sheet,#sheet.half,#sheet.full{left:12px;top:12px;bottom:12px;right:auto;width:380px;height:auto;border-radius:16px;transform:none;box-shadow:var(--shadow)}
+  #grip{display:none}
+  #brand{left:404px}
+  #rec-pill{left:404px;bottom:40px}
+  /* パソコンでは操作板が左にあるので、出典の帯は地図の下の端に置く */
+  #mapcredit{position:fixed;left:404px;right:0;bottom:0;border-radius:8px 0 0 0;padding:4px 12px;font-size:10.5px}
+  #mapcredit .wide-only{display:inline}
+}
+</style>
+</head>
+<body>
+<div id="map" aria-label="地図"></div>
+
+<div id="brand"><div class="mark">TB</div><b>TB現場調査サポート</b><span>試作</span></div>
+<div class="offline-badge">電波なし・保存した地図で表示中</div>
+<div id="dl-prog" hidden role="status"><div class="dl-bar"><i></i></div><span class="dl-txt"></span><br><button class="btn" id="btn-dl-stop" type="button">止める</button></div>
+<button id="rec-pill" hidden>記録中 <span id="rec-pill-km">0.00 km</span></button>
+
+<div id="fabs">
+  <button class="fab" id="btn-locate" aria-label="現在地">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+  </button>
+  <button class="fab cam" id="btn-photo" aria-label="写真を撮る" hidden>
+    <svg viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+  </button>
+  <button class="fab" id="btn-home" aria-label="四国全体を表示">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <button class="fab" id="btn-zoomin" aria-label="拡大"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="fab" id="btn-zoomout" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+</div>
+
+<section id="sheet" aria-label="操作板">
+  <button id="mapcredit" type="button" aria-label="出典を見る"><span>地図：国土地理院「地理院地図」を加工</span>／<span>地質図：産総研<span class="wide-only"> 地質調査総合センター</span></span><span class="wide-only">／Leaflet</span></button>
+  <div id="grip" aria-hidden="true"></div>
+  <nav id="tabs" role="tablist">
+    <button role="tab" data-pane="geo" aria-selected="true">地質</button>
+    <button role="tab" data-pane="rec" aria-selected="false">記録</button>
+    <button role="tab" data-pane="layers" aria-selected="false">地図</button>
+  </nav>
+  <div id="body">
+    <div id="err"></div>
+
+    <div class="pane on" id="pane-geo">
+      <div id="here">
+        <div class="hint">
+          <svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <div>地図をタップすると、その場所の地質（岩石と時代）が出ます。右上の <b>◎</b> を押すと、いまいる場所の地質が出ます。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-rec">
+      <div class="rec-card">
+        <div class="rec-state" id="rec-state">記録していません</div>
+        <div class="rec-nums">
+          <div><b id="rec-km">0.00</b><span>km</span></div>
+          <div><b id="rec-time">0:00</b><span>歩いた時間</span></div>
+          <div><b id="rec-pts">0</b><span>記録した点</span></div>
+        </div>
+        <div class="rec-btns">
+          <button class="btn primary big" id="rec-start">記録を始める</button>
+          <button class="btn big" id="rec-pause" hidden>一時停止</button>
+          <button class="btn primary big" id="rec-resume" hidden>再開</button>
+          <button class="btn big" id="rec-stop" hidden>終えて保存</button>
+        </div>
+        <button class="btn big" id="rec-photo" style="width:100%;margin-top:8px;background:#e65100;border-color:#e65100;color:#fff" hidden>写真を撮る（位置と撮影方向を残す）</button>
+        <button class="btn big" id="rec-pocket" style="width:100%;margin-top:8px;background:#222;border-color:#222;color:#ddd" hidden>ポケットモード（画面を真っ暗にして記録を続ける）</button>
+        <div class="photo-strip" id="rec-photos"></div>
+        <div class="plegend" id="photo-legend"></div>
+        <label class="switch">記録中は画面を消さない<input type="checkbox" id="rec-wake" checked></label>
+      </div>
+      <p class="note" id="photo-help" hidden>撮りたいものにスマホを向けてから「写真を撮る」を押してください。撮影方向は、ボタンを押した瞬間のスマホの向きです（真北から時計回り。方位磁針はずれることがあるので、地図の写真の印から直せます）。写真はこのスマホの中だけに残ります。</p>
+      <p class="note">画面を消す（ロックする）と、記録は止まります（Webのアプリはスマホの決まりで、画面を消すと位置を受け取れません）。ポケットに入れて歩くときは「ポケットモード」を使ってください。画面は点いたまま真っ暗になり、さわっても反応しません。<br>長い区間は、ふだん使っている登山アプリで道を記録し、写真とメモはこのアプリで撮ってください。あとで保存した記録の「道をほかのアプリのGPXに差し替え」で、写真と1つの記録に合わさります。車や電車で移動するときは「一時停止」を押してください。</p>
+      <h3>保存した記録</h3>
+      <ul class="tracks" id="tracks"></ul>
+      <label class="btn" style="margin-top:10px">ほかのアプリの記録（GPX）を読み込む<input type="file" id="gpx-in" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></label>
+      <p class="note">記録はこのスマホの中だけに残ります。会社に送るときは、各記録の「送る」を押して、メールやLINEで送ってください。</p>
+    </div>
+
+    <div class="pane" id="pane-layers">
+      <h2>重ねる地質図</h2>
+      <div class="seg" id="geoseg">
+        <button aria-pressed="true" data-v="seamless">20万分の1</button>
+        <button aria-pressed="false" data-v="g50">5万分の1</button>
+        <button aria-pressed="false" data-v="none">なし</button>
+      </div>
+      <p class="note" id="g50note">5万分の1地質図幅は、四国では20面だけ公開されています（愛媛・高知西部が中心。徳島・香川の大半はありません）。</p>
+      <div class="field"><span>濃さ</span><input type="range" id="op" min="0" max="100" value="65" aria-label="地質図の濃さ"></div>
+
+      <h3>電波がないとき</h3>
+      <div class="box" id="offline-info">
+        電波がないときは、地図と地質図は<b>保存した範囲</b>と、一度表示した範囲だけ出ます。記録・写真・メモは電波がなくても使えます。
+        <div id="dl-box" hidden>
+          <p class="dl-how">歩く予定の区間を地図に出してから（電波のある所・できればWi-Fiで）下のボタンを押すと、その範囲の地図と地質図（20万分の1・5万分の1）をこのスマホに保存します。計画の道をGPXで読み込んだときは、「記録」タブの一覧の「この道の周りを電波なし用に保存」で、道に沿って保存できます。</p>
+          <div class="field dl-detail"><span>くわしさ</span>
+            <div class="seg" id="dl-zoom"><button type="button" data-z="16" aria-pressed="true">ふつう（〜1/1万）</button><button type="button" data-z="17" aria-pressed="false">くわしい（〜1/5千）</button></div></div>
+          <button class="btn primary" id="btn-dl-view" type="button">表示中の範囲を電波なし用に保存</button>
+        </div>
+        <div id="cache-count" class="note" style="margin-top:6px"></div>
+        <button class="btn" id="btn-clear-cache" hidden>残した地図を消す</button>
+      </div>
+
+      <h3>ホーム画面に置く</h3>
+      <div class="box">
+        <b>iPhone</b>：Safariで開き、下の共有ボタン（四角に上向きの矢印）→「ホーム画面に追加」。<br>
+        <b>Android</b>：Chromeで開き、右上の︙ →「ホーム画面に追加」（または「アプリをインストール」）。
+        <div><button class="btn primary" id="btn-install" hidden>このスマホに入れる</button></div>
+      </div>
+      <div class="credit" id="credit-full">
+        <b>出典</b><br>
+        地質図：産総研 地質調査総合センター「20万分の1日本シームレス地質図V2」「5万分の1地質図幅」<br>
+        背景図：地理院地図（国土地理院）を加工して使用（地理院タイル 淡色地図）
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="toast" role="status"></div>
+<input type="file" id="photo-in" accept="image/*" capture="environment" hidden>
+<input type="file" id="gpx-replace" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+<div id="pocket" hidden aria-label="ポケットモード">
+  <div class="pk-box">
+    <div class="pk-state" id="pk-state">● 記録中</div>
+    <div class="pk-km" id="pk-km">0.00 km</div>
+    <div class="pk-time" id="pk-time">0:00</div>
+    <div class="pk-clock" id="pk-clock"></div>
+    <div class="pk-hint">戻すときは、画面を2秒長押し</div>
+    <div class="pk-bar"><span></span></div>
+  </div>
+</div>
+<div id="viewer" hidden>
+  <img alt="">
+  <div class="vbar"><span id="viewer-cap"></span><button type="button" id="viewer-draw">書き込む</button><button type="button" id="viewer-save">写真を保存</button><button type="button" id="viewer-close">閉じる</button></div>
+</div>
+<div id="draw" hidden aria-label="写真に書き込む">
+  <div class="dw-top"><button type="button" id="dw-cancel">やめる</button><span>写真に書き込む</span><button type="button" class="primary" id="dw-save">残す</button></div>
+  <div class="dw-stage"><canvas id="dw-canvas"></canvas></div>
+  <div class="dw-bar" id="dw-tools">
+    <button type="button" data-tool="arrow" aria-pressed="true">→ 矢印</button>
+    <button type="button" data-tool="circle" aria-pressed="false">〇 丸</button>
+    <button type="button" data-tool="free" aria-pressed="false">✎ 線</button>
+    <button type="button" data-tool="num" aria-pressed="false">① 番号</button>
+  </div>
+  <div class="dw-bar" id="dw-opts">
+    <button type="button" class="sw" data-color="#e53935" aria-pressed="true" style="background:#e53935" aria-label="赤"></button>
+    <button type="button" class="sw" data-color="#ffd600" aria-pressed="false" style="background:#ffd600" aria-label="黄"></button>
+    <button type="button" class="sw" data-color="#ffffff" aria-pressed="false" style="background:#ffffff" aria-label="白"></button>
+    <button type="button" class="sw" data-color="#111111" aria-pressed="false" style="background:#111111" aria-label="黒"></button>
+    <button type="button" data-w="1" aria-pressed="true">細</button><button type="button" data-w="2" aria-pressed="false">太</button>
+    <button type="button" id="dw-undo">↶ 1つ戻す</button><button type="button" id="dw-clear">全部消す</button>
+  </div>
+</div>
+<div id="photo-busy" hidden role="status"><div class="pb-box"><span class="spin"></span>写真を残しています…</div></div>
+<div id="memo" hidden>
+  <div class="memo-box" role="dialog" aria-label="写真のメモ">
+    <div class="memo-head"><img id="memo-img" alt=""><div><b id="memo-title">写真のメモ</b><div class="note" id="memo-auto"></div></div></div>
+    <label id="memo-kind-label">写真の種類<span id="memo-kind-sub">はじめに1つ選んでください</span></label>
+    <div class="kinds" id="memo-kind" role="group" aria-labelledby="memo-kind-label">
+      <button type="button" data-k="地形" aria-pressed="false">地形</button><button type="button" data-k="地質" aria-pressed="false">地質</button><button type="button" data-k="植生" aria-pressed="false">植生</button><button type="button" data-k="文化" aria-pressed="false">文化</button><button type="button" data-k="その他" aria-pressed="false">その他</button>
+    </div>
+    <div class="kind-hint" id="memo-kind-hint" hidden>種類を選ぶと、メモを書けます。</div>
+    <div class="memo-fields" id="memo-fields" aria-disabled="true">
+    <div id="memo-lf-wrap" hidden>
+    <label for="memo-lf">地形種<span>撮影者の見立て</span></label>
+    <input id="memo-lf" type="text" placeholder="例：河岸段丘、崖錐、扇状地、地すべり地形、谷底平野、海食崖">
+    </div>
+    <div class="geo-only" id="memo-geo-wrap">
+    <label for="memo-geo">地質<span>撮影者の見立て（アプリの自動の地質とは別）</span></label>
+    <input id="memo-geo" type="text" placeholder="例：砂岩泥岩互層、風化した花崗岩、崖錐堆積物">
+    <label for="memo-str">地質構造<span>自由記入</span></label>
+    <textarea id="memo-str" rows="2" placeholder="例：層理面 N40°E/30°NW、節理が密、小断層あり、褶曲"></textarea>
+    </div>
+    <label for="memo-note">コメント<span>自由記入</span></label>
+    <textarea id="memo-note" rows="3" placeholder="気づいたこと、露頭の様子、現場の状況など"></textarea>
+    </div>
+    <div class="memo-btns"><button type="button" class="btn" id="memo-later">あとで書く</button><button type="button" class="btn primary" id="memo-save">残す</button></div>
+  </div>
+</div>
+<!-- 撮った直後の1番目：写真の種類（2026-11-30 本人の希望で 種類→書き込み→メモ の順） -->
+<div id="kindpick" hidden>
+  <div class="memo-box" role="dialog" aria-labelledby="kp-title">
+    <div class="memo-head"><img id="kp-img" alt=""><div><b id="kp-title">1/3　写真の種類を選ぶ</b><div class="note">何を撮った写真か、1つ押してください。</div></div></div>
+    <div class="kinds" id="kp-kinds" role="group" aria-labelledby="kp-title">
+      <button type="button" data-k="地形" aria-pressed="false">地形</button><button type="button" data-k="地質" aria-pressed="false">地質</button><button type="button" data-k="植生" aria-pressed="false">植生</button><button type="button" data-k="文化" aria-pressed="false">文化</button><button type="button" data-k="その他" aria-pressed="false">その他</button>
+    </div>
+    <div class="kp-step">このあと　2/3 写真に書き込む　→　3/3 メモを書く</div>
+    <div class="memo-btns"><button type="button" class="btn" id="kp-later">あとで選ぶ</button></div>
+  </div>
+</div>
+
+<script>
+// 途中で止まったとき、理由を操作板に出す
+function showErr(msg){
+  const e = document.getElementById("err");
+  e.style.display = "block";
+  e.insertAdjacentHTML("beforeend", "<div>" + String(msg).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])) + "</div>");
+}
+// ページ全体のエラーは画面に出さない。ブラウザが自分で入れている部品（Braveのウォレットやリーダー機能など）の
+// エラーも同じ経路で届き、このアプリのものと見分けられないため（2026-11-27、iPhoneのBraveで誤表示）。
+// かわりに、このアプリの準備が最後まで済んだかだけを見て、済んでいなければ1行知らせる。
+// 地図の部品やデータの読み込み失敗は、それぞれの script の onerror で知らせる。
+window.addEventListener("error", ev => console.warn("[TB現場調査サポート] エラー（画面には出さない）:", ev.message));
+window.addEventListener("load", () => setTimeout(() => {
+  if (!window.__appReady) showErr("アプリの準備が途中で止まりました。再読み込みしても直らないときは、画面の写しを谷野宮に送ってください。");
+}, 3000));
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous"
+  onerror="showErr('地図の部品を読み込めませんでした。インターネットにつながっているか確かめてください。')"></script>
+<script src="data.js" onerror="showErr('地質図のデータ（data.js）が見つかりません。index.html と同じフォルダに置いてください。')"></script>
+<script>
+const G50 = window.G50;
+const LEGEND_API = "https://gbank.gsj.jp/seamless/v2/api/1.3.1/legend.json?point=";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const cssVar = (n, f) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || f;
+const step = (name, fn) => { try { return fn(); } catch (err) { showErr(name + "を表示できませんでした：" + err.message); } };
+const wide = () => matchMedia("(min-width:900px)").matches;
+
+function toast(msg, ms = 2600){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), ms);
+}
+
+// ---------- 地図 ----------
+const map = L.map("map", {preferCanvas: true, zoomControl: false, zoomSnap: .25}).setView([33.75, 133.55], 8);
+// 出典の帯を押すと「地図」タブの出典の欄を開く
+document.getElementById("mapcredit").addEventListener("click", () => {
+  openTab("layers", "full");
+  setTimeout(() => document.getElementById("credit-full").scrollIntoView({block: "start", behavior: "smooth"}), 300);
+});
+L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", {
+  maxZoom: 18, crossOrigin: true, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院地図（国土地理院）を加工</a>'}).addTo(map);
+const gsjAttr = '<a href="https://gbank.gsj.jp/seamless/" target="_blank">産総研 地質調査総合センター</a>';
+let tileWarned = false;
+const warnTiles = () => { if (!tileWarned) { tileWarned = true; toast("地質図の画像を受け取れませんでした。電波の状態を確かめてください。", 4000); } };
+// layer=glf：地質・境界線・断層だけ（記号の文字は入れない。寄ったときに文字が大きく引き伸ばされるため）
+const seamless = L.tileLayer("https://gbank.gsj.jp/seamless/v2/api/1.3.1/tiles/{z}/{y}/{x}.png?layer=glf",
+  {maxNativeZoom: 13, maxZoom: 18, opacity: .65, crossOrigin: true, attribution: gsjAttr}).on("tileerror", warnTiles).addTo(map);
+const g50 = L.layerGroup(), g50frames = L.layerGroup();
+step("5万分の1地質図幅", () => G50.forEach(([name, id, b]) => {
+  L.tileLayer(`https://tiles.gsj.jp/tiles/geomap/${id}/{z}/{x}/{y}.png`,
+    {bounds: b, minZoom: 8, maxNativeZoom: 14, maxZoom: 18, opacity: .65, crossOrigin: true, attribution: gsjAttr}).addTo(g50);
+  L.rectangle(b, {color: "#7a5c2e", weight: 1, fill: false, dashArray: "4 3", interactive: false}).addTo(g50frames);
+}));
+
+// 「全体を表示」で見せる範囲（四国）
+const homeBounds = L.latLngBounds([[32.7, 132.0], [34.5, 134.8]]);
+const fitShikoku = () => map.fitBounds(homeBounds, wide()
+  ? {paddingTopLeft: [404, 20], paddingBottomRight: [70, 20]}
+  : {paddingTopLeft: [8, 56], paddingBottomRight: [8, 158]});
+fitShikoku();
+
+
+// ---------- 下の操作板 ----------
+const sheet = $("#sheet");
+const STATES = ["peek", "half", "full"];
+let sheetState = "peek";
+let onSheetChange = null;   // 操作板の広さが変わったときに地図を合わせ直す（現在地のところで決める）
+function setSheet(s){
+  const before = sheetState;
+  sheetState = s; sheet.classList.toggle("half", s === "half"); sheet.classList.toggle("full", s === "full");
+  if (before !== s && onSheetChange) onSheetChange(s);
+}
+// 操作板が「半分」のとき、地図で見えているのは上の名札の下から、操作板（と出典の帯）の上まで。
+// 見せたい点（現在地・タップした所）をその見えている部分の真ん中に置くには、地図の中心を何px下へずらすか。
+// 「下げた」ときは今までどおり画面の真ん中（0）。「全部」とパソコンの横並びの画面でも0（2026-11-28 本人の希望）
+function focusShift(state = sheetState){
+  if (wide() || state !== "half") return 0;
+  const H = innerHeight, top = 56, credit = $("#mapcredit").offsetHeight || 0;
+  const bottom = H - H * .46 - credit;
+  return Math.max(0, H / 2 - (top + bottom) / 2);
+}
+// 点 p が「見えている部分の真ん中」に来るときの地図の中心
+function focusCenter(p, zoom = map.getZoom(), state = sheetState){
+  return map.unproject(map.project(p, zoom).add([0, focusShift(state)]), zoom);
+}
+// 点 p が操作板などに隠れているか（見えている部分の内側に少し余白をとって判定）
+function hiddenOnMap(p, state = sheetState){
+  if (wide()) return false;
+  const q = map.latLngToContainerPoint(p), H = innerHeight;
+  const bottom = state === "peek" ? H - 150 - 46 : state === "half" ? H - H * .46 - ($("#mapcredit").offsetHeight || 0) : 0;
+  return q.y < 56 + 10 || q.y > bottom - 16 || q.x < 10 || q.x > innerWidth - 60;
+}
+function openTab(name, state){
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.pane === name));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "pane-" + name));
+  $("#body").scrollTop = 0;
+  if (state) setSheet(state);
+}
+document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => {
+  const same = b.getAttribute("aria-selected") === "true";
+  openTab(b.dataset.pane, same && sheetState !== "peek" ? "peek" : (sheetState === "peek" ? "half" : sheetState));
+}));
+// つまみを上下に引く
+(() => {
+  let y0 = null, base = 0, moved = false;
+  const H = () => sheet.getBoundingClientRect().height;
+  const offset = s => s === "full" ? 0 : s === "half" ? H() - innerHeight * .46 : H() - 150;
+  const start = e => { if (wide()) return; y0 = e.clientY; base = offset(sheetState); moved = false; sheet.classList.add("dragging"); };
+  const move = e => { if (y0 === null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 4) moved = true;
+    sheet.style.transform = `translateY(${Math.min(Math.max(base + dy, 0), offset("peek"))}px)`; };
+  const end = e => { if (y0 === null) return; sheet.classList.remove("dragging"); sheet.style.transform = "";
+    const dy = e.clientY - y0; y0 = null;
+    const i = STATES.indexOf(sheetState);
+    if (!moved) setSheet(STATES[(i + 1) % 3]);
+    else if (dy < -40) setSheet(STATES[Math.min(i + (dy < -260 ? 2 : 1), 2)]);
+    else if (dy > 40) setSheet(STATES[Math.max(i - (dy > 260 ? 2 : 1), 0)]); };
+  ["#grip", "#tabs"].forEach(sel => { const el = $(sel);
+    el.addEventListener("pointerdown", e => { if (sel === "#tabs" && e.target.closest("button")) return; el.setPointerCapture(e.pointerId); start(e); });
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); });
+})();
+
+// ---------- 地質（タップした場所） ----------
+function showGeo(g, title, latlng, extra = ""){
+  const where = title ? `<div class="note" style="margin-bottom:6px">${esc(title)}</div>` : "";
+  const pos = latlng ? `<div class="note" style="margin-top:6px">${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}</div>` : "";
+  $("#here").innerHTML = (g && g.lithology_ja
+    ? `${where}<div class="geo-card"><div class="geo-sw" style="background:rgb(${g.r},${g.g},${g.b})"></div>
+        <div><div class="geo-name">${esc(g.lithology_ja)}</div><div class="geo-age">${esc(g.formationAge_ja)}</div>
+        <span class="tag">${esc(g.group_ja)}</span> <span class="tag">記号 ${esc(g.symbol)}</span>${pos}</div></div>`
+    : `${where}<div class="note">この場所には地質の凡例がありません（海や川の上など）。</div>${pos}`) + extra;
+  openTab("geo", sheetState === "full" ? "half" : sheetState);
+}
+// 産総研の凡例を引く。電波がないときは、前に引いたことのある場所だけ答えが残っている
+async function lookupGeo(latlng, title, extra = ""){
+  $("#here").innerHTML = `<div class="note">調べています…</div>${extra}`;
+  openTab("geo");
+  try {
+    const r = await fetch(LEGEND_API + latlng.lat.toFixed(6) + "," + latlng.lng.toFixed(6));
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    showGeo(await r.json(), title, latlng, extra);
+  } catch (err) {
+    $("#here").innerHTML = (navigator.onLine
+      ? `<div class="note">地質を取得できませんでした（${esc(err.message)}）。電波の状態を確かめてください。</div>`
+      : `<div class="note">電波がないため、この場所の地質は調べられません（前に調べた場所は、電波がなくても出ます）。</div>`) + extra;
+  }
+}
+let tapMarker = null;
+let focusOn = null;   // いま見せたい点："me"＝現在地／"tap"＝タップした所
+map.on("click", e => {
+  if (tapMarker) map.removeLayer(tapMarker);
+  tapMarker = L.circleMarker(e.latlng, {radius: 7, color: "#000", weight: 2, fillColor: "#fff", fillOpacity: 1}).addTo(map);
+  focusOn = "tap";
+  lookupGeo(e.latlng, "タップした場所");
+  // 操作板が半分のときに、タップした所が操作板に隠れたら、見えている部分の真ん中へ動かす
+  if (sheetState === "half" && hiddenOnMap(e.latlng)) map.panTo(focusCenter(e.latlng), {animate: true});
+});
+
+// ---------- 地図の設定 ----------
+$("#geoseg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  $("#geoseg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  [seamless, g50, g50frames].forEach(l => map.removeLayer(l));
+  if (b.dataset.v === "seamless") seamless.addTo(map);
+  if (b.dataset.v === "g50") { g50.addTo(map); g50frames.addTo(map); if (map.getZoom() < 9) map.setZoom(9); } });
+$("#op").addEventListener("input", e => { const v = e.target.value / 100; seamless.setOpacity(v); g50.eachLayer(l => l.setOpacity(v)); });
+
+// ---------- 右のボタン ----------
+$("#btn-home").addEventListener("click", fitShikoku);
+$("#btn-zoomin").addEventListener("click", () => map.zoomIn());
+$("#btn-zoomout").addEventListener("click", () => map.zoomOut());
+
+// ---------- 現在地 ----------
+// 2点間の距離（m）
+const distM = (a, b) => {
+  const R = 6371000, toR = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * toR, dLng = (b.lng - a.lng) * toR;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * toR) * Math.cos(b.lat * toR) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+
+const geo = {watch: null, pos: null, marker: null, acc: null, follow: false, firstFix: false, resume: false};
+const locBtn = $("#btn-locate");
+function stopWatch(){
+  if (geo.watch !== null) navigator.geolocation.clearWatch(geo.watch);
+  geo.watch = null;
+}
+function startWatch(){
+  geo.firstFix = true;
+  locBtn.classList.add("wait");
+  geo.watch = navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy: true, maximumAge: 10000, timeout: 30000});
+}
+function onPos(e){
+  const p = L.latLng(e.coords.latitude, e.coords.longitude);
+  geo.pos = p;
+  geo.fix = {lat: e.coords.latitude, lon: e.coords.longitude, acc: e.coords.accuracy, alt: e.coords.altitude, t: Date.now()};   // 写真の位置に使う
+  locBtn.classList.remove("wait"); locBtn.classList.add("on");
+  if (!geo.marker) {
+    geo.acc = L.circle(p, {radius: e.coords.accuracy, color: "#1a73e8", weight: 1, fillOpacity: .08, interactive: false}).addTo(map);
+    geo.marker = L.marker(p, {icon: L.divIcon({className: "", html: '<div class="me"></div>', iconSize: [18, 18]}), interactive: false, zIndexOffset: 1000}).addTo(map);
+  } else { geo.marker.setLatLng(p); geo.acc.setLatLng(p).setRadius(e.coords.accuracy); }
+  if (geo.follow && !geo.firstFix) map.panTo(focusCenter(p), {animate: true});
+  if (geo.firstFix && geo.quiet) {
+    // 記録を始めたときの現在地：地図を寄せるだけで、開いているタブ（記録）は替えない
+    geo.firstFix = false; geo.quiet = false; geo.follow = true; focusOn = "me";
+    const z = Math.max(map.getZoom(), 15);
+    map.setView(focusCenter(p, z), z);
+  } else if (geo.firstFix) {
+    geo.firstFix = false; geo.follow = true; focusOn = "me";
+    if (!wide()) setSheet("half");
+    const z = Math.max(map.getZoom(), 15);
+    map.setView(focusCenter(p, z), z);
+    lookupGeo(p, `いまいる場所（誤差 約${Math.round(e.coords.accuracy)} m）`);
+  }
+}
+function onPosErr(err){
+  locBtn.classList.remove("wait", "on");
+  stopWatch();
+  const msg = {1: "位置情報の利用が許可されていません。スマホの設定で、このブラウザの「位置情報」を許可してください。",
+               2: "現在地がわかりませんでした。空の見える所で、もう一度押してください。",
+               3: "現在地を探すのに時間がかかっています。もう一度押してください。"}[err.code] || "現在地を取得できませんでした。";
+  toast(msg, 5000);
+}
+locBtn.addEventListener("click", () => {
+  if (!navigator.geolocation) return toast("このブラウザでは現在地を使えません。", 4000);
+  if (!window.isSecureContext) return toast("現在地は、公開した場所（https）から開いたときに使えます。", 5000);
+  if (geo.watch === null) { startWatch(); toast("現在地を探しています…"); return; }
+  if (geo.pos) {
+    // 2回目以降：現在地に戻って、足もとの地質を調べ直す
+    geo.follow = true; focusOn = "me";
+    if (!wide()) setSheet("half");
+    const z = Math.max(map.getZoom(), 15);
+    map.setView(focusCenter(geo.pos, z), z);
+    lookupGeo(geo.pos, "いまいる場所");
+  }
+});
+// 指で地図を動かしたら、現在地を追いかけるのをやめる
+map.on("dragstart", () => { geo.follow = false; });
+// 操作板の広さが変わったら、見せたい点を見えている部分に合わせ直す
+//  ・現在地を追いかけているとき：半分なら上の見えている部分の真ん中、下げたら画面の真ん中
+//  ・タップした所：操作板に隠れたときだけ、見えている部分の真ん中へ
+onSheetChange = state => {
+  if (wide() || state === "full") return;
+  if (focusOn === "me" && geo.follow && geo.pos) map.panTo(focusCenter(geo.pos, map.getZoom(), state), {animate: true});
+  else if (focusOn === "tap" && tapMarker && hiddenOnMap(tapMarker.getLatLng(), state)) map.panTo(focusCenter(tapMarker.getLatLng(), map.getZoom(), state), {animate: true});
+};
+// 画面を閉じている間は電池の節約のため止め、戻ったら再開する
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && geo.watch !== null) { stopWatch(); geo.resume = true; }
+  else if (!document.hidden && geo.resume) { geo.resume = false; geo.watch = navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy: true, maximumAge: 10000, timeout: 30000}); }
+});
+
+// ---------- 電波がないとき ----------
+const setOnline = () => document.body.classList.toggle("offline", !navigator.onLine);
+addEventListener("online", () => { setOnline(); toast("電波が戻りました。"); });
+addEventListener("offline", () => { setOnline(); toast("電波がありません。保存した地図で表示します。", 3500); });
+setOnline();
+// 地図の画像の置き場所は2つ。tbgs-tiles＝見ながら残ったもの（上限があり古いものから入れ替わる）、
+// tbgs-tiles-saved＝「電波なし用に保存」で残したもの（入れ替わらない。消すのは本人だけ）。sw.js と同じ名前にする
+const TILE_CACHE = "tbgs-tiles", SAVED_CACHE = "tbgs-tiles-saved";
+async function showCacheCount(){
+  if (!("caches" in window)) return;
+  try {
+    const n = (await (await caches.open(TILE_CACHE)).keys()).length, s = (await (await caches.open(SAVED_CACHE)).keys()).length;
+    $("#cache-count").innerHTML = `保存した範囲の地図の画像：<b>${s.toLocaleString()} 枚</b>（消えません）<br>見ながら残った画像：${n.toLocaleString()} 枚（古いものから入れ替わります）`;
+    $("#btn-clear-cache").hidden = n + s === 0;
+  } catch { /* 使えない環境では何も出さない */ }
+}
+$("#btn-clear-cache").addEventListener("click", async () => {
+  if (dl.busy) return toast("保存しているあいだは消せません。先に「止める」を押してください。", 4000);
+  if (!confirm("このスマホに残した地図の画像（保存した範囲も含む）を全部消します。記録・写真は消えません。よろしいですか？")) return;
+  await caches.delete(TILE_CACHE); await caches.delete(SAVED_CACHE);
+  showCacheCount(); toast("残した地図の画像を消しました。");
+});
+
+// ---------- 電波なし用に地図を保存（表示中の範囲／道の周り） ----------
+// 背景の地図（〜くわしさ）・20万分の1地質図（〜13。それより寄ったときは13の画像を引き伸ばして使う）・5万分の1地質図幅（〜14・図幅の範囲だけ）
+const DL_MAX = 6000;            // 1回に保存する上限（約90 MB）。地理院・産総研のサーバーに負担をかけすぎないため
+const DL_KB = 15;               // 1枚あたりの大きさの目安
+const DL_MINZ = 10;             // 広く見たとき用に、この縮尺から保存する
+const dl = {busy: false, stop: false, maxZ: 16, frame: null};
+const tileX = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
+const tileY = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+const tileUrls = {
+  pale: (z, x, y) => `https://cyberjapandata.gsi.go.jp/xyz/pale/${z}/${x}/${y}.png`,
+  seamless: (z, x, y) => `https://gbank.gsj.jp/seamless/v2/api/1.3.1/tiles/${z}/${y}/${x}.png?layer=glf`,
+  g50: id => (z, x, y) => `https://tiles.gsj.jp/tiles/geomap/${id}/${z}/${x}/${y}.png`,
+};
+// 範囲（南・西・北・東）のリストから、保存する画像のアドレスを集める（重なりは1つにする）
+function dlPlan(boxes, maxZ){
+  const urls = new Set();
+  const add = (fn, z, s, w, n, e) => {
+    for (let x = tileX(w, z); x <= tileX(e, z); x++) for (let y = tileY(n, z); y <= tileY(s, z); y++) urls.add(fn(z, x, y));
+  };
+  for (const [s, w, n, e] of boxes) {
+    for (let z = DL_MINZ; z <= maxZ; z++) add(tileUrls.pale, z, s, w, n, e);
+    for (let z = DL_MINZ; z <= 13; z++) add(tileUrls.seamless, z, s, w, n, e);
+    for (const [, id, b] of G50) {
+      const S = Math.max(s, b[0][0]), W = Math.max(w, b[0][1]), N = Math.min(n, b[1][0]), E = Math.min(e, b[1][1]);
+      if (S < N && W < E) for (let z = DL_MINZ; z <= 14; z++) add(tileUrls.g50(id), z, S, W, N, E);
+    }
+    if (urls.size > DL_MAX * 3) break;   // 広すぎるときは数えきらずに打ち切る
+  }
+  return [...urls];
+}
+// 道（[[緯度,経度],…]の区間のリスト）の両側 bufM メートルを、小さな四角の集まりにする
+function routeBoxes(segs, bufM = 300){
+  const boxes = [], dLat = bufM / 111000;
+  for (const s of segs) {
+    let last = null;
+    for (const q of s) {
+      if (last && Math.hypot(q[0] - last[0], (q[1] - last[1]) * Math.cos(q[0] * Math.PI / 180)) * 111000 < bufM) continue;   // 近すぎる点は飛ばす
+      if (last) {   // 間があいているときは点を足す
+        const steps = Math.ceil(Math.hypot(q[0] - last[0], (q[1] - last[1]) * Math.cos(q[0] * Math.PI / 180)) * 111000 / bufM);
+        for (let i = 1; i < steps; i++) boxes.push(last[0] + (q[0] - last[0]) * i / steps, last[1] + (q[1] - last[1]) * i / steps);
+      }
+      boxes.push(q[0], q[1]); last = q;
+    }
+    if (s.length && last !== s.at(-1)) boxes.push(s.at(-1)[0], s.at(-1)[1]);
+  }
+  const out = [];
+  for (let i = 0; i < boxes.length; i += 2) {
+    const lat = boxes[i], lon = boxes[i + 1], dLon = dLat / Math.cos(lat * Math.PI / 180);
+    out.push([lat - dLat, lon - dLon, lat + dLat, lon + dLon]);
+  }
+  return out;
+}
+function dlShow(done, total, fail){
+  $("#dl-prog").hidden = false;
+  $("#dl-prog .dl-bar i").style.width = (total ? done / total * 100 : 0) + "%";
+  $("#dl-prog .dl-txt").textContent = `保存しています　${done.toLocaleString()} / ${total.toLocaleString()} 枚${fail ? `（受け取れなかった ${fail} 枚）` : ""}`;
+}
+async function dlRun(urls, label){
+  if (dl.busy) return toast("いま保存しています。終わるまでお待ちください。", 3500);
+  if (!navigator.onLine) return toast("電波がありません。電波のある所（できればWi-Fi）で保存してください。", 4500);
+  if (!urls.length) return;
+  if (urls.length > DL_MAX) return toast(`範囲が広すぎます（約${urls.length.toLocaleString()}枚。1回に${DL_MAX.toLocaleString()}枚まで）。地図をもう少し寄せるか、くわしさを「ふつう」にするか、何回かに分けてください。`, 7000);
+  const saved = await caches.open(SAVED_CACHE), seen = await caches.open(TILE_CACHE);
+  const have = new Set((await saved.keys()).map(r => r.url)), todo = urls.filter(u => !have.has(u));
+  const mb = Math.max(1, Math.round(todo.length * DL_KB / 1024));
+  if (!todo.length) { toast(`${label}は、もう保存してあります。`, 3500); return; }
+  await new Promise(ok => setTimeout(ok, 350));   // 保存する範囲の枠を先に見せる
+  if (!confirm(`${label}の地図と地質図を、このスマホに保存します。\n\n画像 ${todo.length.toLocaleString()} 枚・約 ${mb} MB（保存済みの ${(urls.length - todo.length).toLocaleString()} 枚は除く）\n\n電波のある所（できればWi-Fi）で行ってください。途中で止めることもできます。保存しますか？`)) return false;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  Object.assign(dl, {busy: true, stop: false});
+  $("#btn-dl-view").disabled = true;
+  let done = 0, fail = 0, i = 0;
+  dlShow(0, todo.length, 0);
+  const worker = async () => {
+    while (i < todo.length && !dl.stop) {
+      const u = todo[i++];
+      try {
+        let res = await seen.match(u);   // 見ながら残っていたものは、それを使う（取りに行かない）
+        if (res) await seen.delete(u);
+        else {
+          // cache:"no-store" の印で、電波なしの仕組み（sw.js）に「見ながら残す」側へ入れないよう知らせる
+          res = await fetch(u, {mode: "cors", cache: "no-store"});
+          if (!res.ok) throw new Error(res.status);
+        }
+        await saved.put(u, res);
+      } catch (err) {
+        fail++;
+        if (err.name === "QuotaExceededError") { dl.stop = true; toast("スマホの空き容量が足りなくなったため止めました。", 6000); }
+      }
+      done++;
+      if (done % 10 === 0 || done === todo.length) dlShow(done, todo.length, fail);
+    }
+  };
+  try { await Promise.all([worker(), worker(), worker(), worker()]); }   // 同時に4枚まで（ふつうに地図を見るときと同じくらい）
+  finally {
+    const stopped = dl.stop;
+    Object.assign(dl, {busy: false, stop: false});
+    $("#btn-dl-view").disabled = false; $("#dl-prog").hidden = true;
+    if (dl.frame) { map.removeLayer(dl.frame); dl.frame = null; }
+    showCacheCount();
+    const ok = done - fail;
+    toast(stopped ? `途中で止めました（${ok.toLocaleString()} 枚を保存）。もう一度押すと、続きから保存します。`
+      : fail ? `保存しました（${ok.toLocaleString()} 枚）。受け取れなかった ${fail} 枚は、もう一度押すと取り直します。`
+      : `保存しました（${ok.toLocaleString()} 枚）。電波がなくても、この範囲の地図と地質図が出ます。`, 6000);
+  }
+  return true;
+}
+function dlFrame(layer){
+  if (dl.frame) map.removeLayer(dl.frame);
+  dl.frame = layer.addTo(map);
+}
+$("#dl-zoom").addEventListener("click", e => {
+  const b = e.target.closest("[data-z]"); if (!b) return;
+  dl.maxZ = +b.dataset.z; $("#dl-zoom").querySelectorAll("[data-z]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+});
+$("#btn-dl-view").addEventListener("click", async () => {
+  if (dl.busy) return;
+  if (map.getZoom() < 11) return toast("範囲が広すぎます。歩く予定の区間が画面いっぱいになるくらいまで地図を寄せてから押してください。", 6000);
+  // スマホでは操作板を下げ、上の名札と下の操作板に隠れない、地図が見えている部分だけを保存する
+  if (!wide()) setSheet("peek");
+  const size = map.getSize(), top = wide() ? 0 : 56, bottom = wide() ? size.y : size.y - 158;
+  const a = map.containerPointToLatLng([0, top]), b = map.containerPointToLatLng([size.x, bottom]);
+  const box = [Math.min(a.lat, b.lat), Math.min(a.lng, b.lng), Math.max(a.lat, b.lat), Math.max(a.lng, b.lng)];
+  dlFrame(L.rectangle([[box[0], box[1]], [box[2], box[3]]], {color: "#e65100", weight: 2, dashArray: "6 4", fill: false, interactive: false}));
+  const go = await dlRun(dlPlan([box], dl.maxZ), "オレンジの枠の範囲");
+  if (go !== true && dl.frame) { map.removeLayer(dl.frame); dl.frame = null; }
+});
+$("#btn-dl-stop").addEventListener("click", () => { dl.stop = true; });
+// 保存した記録・読み込んだ計画の道（GPX）に沿って保存する
+async function dlTrack(t){
+  if (dl.busy) return toast("いま保存しています。終わるまでお待ちください。", 3500);
+  const segs = t.segs.filter(s => s.length).map(s => s.map(q => [q[0], q[1]]));
+  if (!segs.length) return;
+  if (!shownTracks[t.id]) toggleTrack(t);
+  dlFrame(L.featureGroup(segs.map(s => L.polyline(s, {color: "#e65100", weight: 22, opacity: .25, interactive: false}))));
+  const go = await dlRun(dlPlan(routeBoxes(segs), dl.maxZ), `「${t.name}」の道の両側 約300 m`);
+  if (go !== true && dl.frame) { map.removeLayer(dl.frame); dl.frame = null; }
+}
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  $("#dl-box").hidden = false;
+  navigator.serviceWorker.register("sw.js").catch(err => showErr("電波なしで使う仕組みを準備できませんでした：" + err.message));
+  document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => b.dataset.pane === "layers" && showCacheCount()));
+} else {
+  $("#cache-count").textContent = "※ いまはファイルを直接開いているため、電波なしで使う仕組みは働いていません。公開した場所から開くと働きます。";
+}
+
+// ---------- ホーム画面に置く（Androidは専用のボタンを出せる） ----------
+let installEvt = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("#btn-install").hidden = false; });
+$("#btn-install").addEventListener("click", async () => {
+  if (!installEvt) return;
+  installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("#btn-install").hidden = true;
+});
+
+// ---------- 歩いた道の記録 ----------
+// 点は [緯度, 経度, 標高 or null, 時刻(ms)]。区切り（一時停止・画面を消していた間）ごとに別の線にする
+const REC_KEY = "tbgs-rec", TRACKS_KEY = "tbgs-tracks";
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v){
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch { toast("スマホの保存場所がいっぱいで、記録を残せませんでした。古い記録を送ってから消してください。", 6000); return false; }
+  },
+  del(k){ try { localStorage.removeItem(k); } catch { /* 何もしない */ } },
+};
+const rec = {data: null, watch: null, line: null, wake: null, timer: null, hiddenAt: 0};
+const recLayer = L.featureGroup().addTo(map);
+const p2ll = p => L.latLng(p[0], p[1]);
+const segKm = segs => segs.reduce((s, seg) => s + seg.reduce((a, p, i) => i ? a + distM(p2ll(seg[i - 1]), p2ll(p)) : 0, 0), 0) / 1000;
+
+// 記録のまとめ（距離・時間・名前）
+function summarize(segs, name, src){
+  const pts = segs.flat();
+  const first = pts[0], last = pts[pts.length - 1];
+  const sec = segs.reduce((s, seg) => s + (seg.length > 1 && seg[0][3] && seg[seg.length - 1][3] ? (seg[seg.length - 1][3] - seg[0][3]) / 1000 : 0), 0);
+  if (!name) {
+    const d = new Date(first[3] || Date.now());
+    name = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}からの記録`;
+  }
+  return {id: String(Date.now()) + Math.random().toString(36).slice(2, 6), name, src, start: first[3] || null,
+          km: segKm(segs), sec, n: pts.length, segs};
+}
+const fmtTime = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h}:${String(m).padStart(2, "0")}` : `${m}:${String(s % 60).padStart(2, "0")}`; };
+const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? `${h}時間${m}分` : `${m}分`; };
+
+function recElapsed(){ const d = rec.data; return d ? d.elapsed + (d.running ? (Date.now() - d.runFrom) / 1000 : 0) : 0; }
+function recUI(){
+  const d = rec.data, st = $("#rec-state");
+  const km = d ? d.km : 0;
+  $("#rec-km").textContent = km.toFixed(2);
+  $("#rec-time").textContent = fmtTime(recElapsed());
+  $("#rec-pts").textContent = d ? d.segs.reduce((s, x) => s + x.length, 0).toLocaleString() : "0";
+  st.className = "rec-state" + (d ? (d.running ? " on" : " paused") : "");
+  st.textContent = !d ? "記録していません" : d.running ? "記録しています" : "一時停止中";
+  $("#rec-start").hidden = !!d;
+  $("#rec-pause").hidden = !(d && d.running);
+  $("#rec-resume").hidden = !(d && !d.running);
+  $("#rec-stop").hidden = !d;
+  const pill = $("#rec-pill");
+  pill.hidden = !d;
+  pill.classList.toggle("paused", !!d && !d.running);
+  pill.firstChild.textContent = d && !d.running ? "一時停止中 " : "記録中 ";
+  $("#rec-pill-km").textContent = km.toFixed(2) + " km";
+  updatePhotoUI();
+}
+function drawRec(){
+  recLayer.clearLayers();
+  if (!rec.data) { rec.line = null; return; }
+  rec.data.segs.forEach((seg, i) => {
+    const l = L.polyline(seg.map(p2ll), {color: "#1a73e8", weight: 5, opacity: .9, interactive: false}).addTo(recLayer);
+    if (i === rec.data.segs.length - 1) rec.line = l;
+  });
+}
+async function keepAwake(on){
+  try {
+    if (on && $("#rec-wake").checked && "wakeLock" in navigator && !rec.wake) {
+      rec.wake = await navigator.wakeLock.request("screen");
+      rec.wake.addEventListener("release", () => { rec.wake = null; });
+    } else if (!on && rec.wake) { await rec.wake.release(); rec.wake = null; }
+  } catch { /* 画面を点けたままにできない環境では何もしない */ }
+}
+function onRecPos(e){
+  const d = rec.data; if (!d || !d.running) return;
+  geo.fix = {lat: e.coords.latitude, lon: e.coords.longitude, acc: e.coords.accuracy, alt: e.coords.altitude, t: Date.now()};   // 写真の位置に使う
+  if (e.coords.accuracy > 50) return;                       // 誤差の大きい点は使わない
+  const p = [+e.coords.latitude.toFixed(7), +e.coords.longitude.toFixed(7),
+             e.coords.altitude == null ? null : +e.coords.altitude.toFixed(1), e.timestamp || Date.now()];
+  const seg = d.segs[d.segs.length - 1], last = seg[seg.length - 1];
+  if (last) {
+    const m = distM(p2ll(last), p2ll(p)), dt = Math.max((p[3] - last[3]) / 1000, 1);
+    if (m < 5) return;                                      // ほとんど動いていない
+    if (m / dt > 30) return;                                // 位置の飛び（時速100km以上）
+    d.km += m / 1000;
+  }
+  seg.push(p);
+  if (rec.line) rec.line.addLatLng(p2ll(p)); else drawRec();
+  store.set(REC_KEY, d);
+  recUI();
+}
+function recRun(){
+  const d = rec.data;
+  d.running = true; d.runFrom = Date.now();
+  if (d.segs[d.segs.length - 1].length) d.segs.push([]);
+  drawRec();
+  rec.watch = navigator.geolocation.watchPosition(onRecPos, err => {
+    if (err.code === 1) { toast("位置情報が許可されていないため、記録できません。", 5000); recPause(); }
+  }, {enableHighAccuracy: true, maximumAge: 0, timeout: 60000});
+  clearInterval(rec.timer); rec.timer = setInterval(recUI, 1000);
+  keepAwake(true);
+  if (geo.watch === null) { geo.quiet = true; startWatch(); }   // 現在地の青い点も出す（タブは替えない）
+  store.set(REC_KEY, d); recUI();
+}
+function recPause(){
+  const d = rec.data; if (!d) return;
+  if (d.running) d.elapsed += (Date.now() - d.runFrom) / 1000;
+  d.running = false;
+  if (rec.watch !== null) navigator.geolocation.clearWatch(rec.watch);
+  rec.watch = null; clearInterval(rec.timer); keepAwake(false);
+  store.set(REC_KEY, d); recUI();
+}
+$("#rec-start").addEventListener("click", () => {
+  if (!navigator.geolocation) return toast("このブラウザでは記録できません。", 4000);
+  if (!window.isSecureContext) return toast("記録は、公開した場所（https）から開いたときに使えます。", 5000);
+  rec.data = {start: Date.now(), segs: [[]], km: 0, elapsed: 0, running: false, runFrom: 0};
+  recRun(); toast("記録を始めました。");
+  compass.start();   // 写真の撮影方向のため（iPhoneはここで「動きと向き」の許可を聞かれる）
+  drawRecPhotos();
+});
+$("#rec-pause").addEventListener("click", () => { recPause(); toast("一時停止しました。歩き出すときは「再開」を押してください。", 3500); });
+$("#rec-resume").addEventListener("click", () => { recRun(); toast("記録を再開しました。"); });
+$("#rec-stop").addEventListener("click", async () => {
+  recPause();
+  const segs = rec.data.segs.filter(s => s.length);
+  const n = segs.reduce((s, x) => s + x.length, 0);
+  let photos = [];
+  try { photos = await pdb.byRec(rec.data.start); } catch { /* 写真の保存場所が開けない */ }
+  if (n < 2) {
+    if (!confirm(`記録した点がほとんどありません。保存せずに終えますか？${photos.length ? `（この記録の写真${photos.length}枚も消えます）` : ""}`)) return;
+    if (photos.length) await pdb.delRec(rec.data.start).catch(() => {});
+  } else {
+    const t = summarize(segs, "", "rec");
+    t.sec = rec.data.elapsed;                // 歩いた時間は一時停止を除いた長さ
+    t.recStart = rec.data.start;             // 写真をこの記録に結びつける
+    t.photoCount = photos.length;
+    const list = store.get(TRACKS_KEY, []);
+    list.unshift(t);
+    if (!store.set(TRACKS_KEY, list)) return;  // 残せなかったときは、記録中のデータを消さない
+    toast(`保存しました：${t.name}${photos.length ? `（写真${photos.length}枚）` : ""}`, 3500);
+  }
+  rec.data = null; store.del(REC_KEY); drawRec(); recUI(); drawRecPhotos(); renderTracks();
+});
+$("#rec-pill").addEventListener("click", () => openTab("rec", "half"));
+$("#rec-wake").addEventListener("change", e => keepAwake(e.target.checked && !!rec.data?.running));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { rec.hiddenAt = Date.now(); return; }
+  if (!rec.data || !rec.data.running) return;
+  keepAwake(true);
+  const seg = rec.data.segs[rec.data.segs.length - 1], last = seg[seg.length - 1];
+  const gap = last ? (Date.now() - last[3]) / 1000 : 0;
+  if (rec.hiddenAt && gap > 120) {
+    rec.data.segs.push([]); drawRec(); store.set(REC_KEY, rec.data);
+    toast(`画面を消していた約${Math.round(gap / 60)}分のあいだ、記録が止まっていたかもしれません。`, 6000);
+  }
+  rec.hiddenAt = 0;
+});
+// ---------- 記録中の写真（位置・撮影方向つき） ----------
+// 写真はこのスマホの中のデータベース（IndexedDB）に置く。1枚ごとに、撮った記録（rec＝記録を始めた時刻）・
+// 位置・撮影方向・時刻・その場所の地質を残す。写真は長い辺1600ピクセルに縮めて保存する。
+const DECL = 7.7;   // 四国の偏角（西偏約7.7°）。方位磁針の向き（磁北）を真北に直すのに使う
+const DIR16 = ["北", "北北東", "北東", "東北東", "東", "東南東", "南東", "南南東", "南", "南南西", "南西", "西南西", "西", "西北西", "北西", "北北西"];
+const dirName = h => h == null ? "向きなし" : `${DIR16[Math.round(h / 22.5) % 16]} ${Math.round(h)}°`;
+const pdb = {
+  _p: null,
+  open(){
+    return this._p ||= new Promise((ok, ng) => {
+      const r = indexedDB.open("tbgs-photos", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("photos", {keyPath: "id"}).createIndex("rec", "rec");
+      r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error);
+    });
+  },
+  async run(mode, fn){
+    const db = await this.open();
+    return new Promise((ok, ng) => {
+      const tx = db.transaction("photos", mode), req = fn(tx.objectStore("photos"));
+      tx.oncomplete = () => ok(req ? req.result : undefined);
+      tx.onerror = tx.onabort = () => ng(tx.error);
+    });
+  },
+  put: p => pdb.run("readwrite", s => s.put(p)),
+  get: id => pdb.run("readonly", s => s.get(id)),
+  byRec: rec => pdb.run("readonly", s => s.index("rec").getAll(rec)),
+  del: id => pdb.run("readwrite", s => s.delete(id)),
+  async delRec(rec){ for (const p of await pdb.byRec(rec)) await pdb.del(p.id); },
+};
+
+// 方位磁針：スマホの背面のカメラが向いている方向（真北から時計回りの角度）
+// iPhone：webkitCompassHeading（磁北）。Android：deviceorientationabsolute の角度から、背面の向きを計算する（磁北）。
+function camHeading(a, b, g){
+  const r = Math.PI / 180, cA = Math.cos(a * r), sA = Math.sin(a * r), cB = Math.cos(b * r), sB = Math.sin(b * r), cG = Math.cos(g * r), sG = Math.sin(g * r);
+  let east = -(cA * sG + cG * sA * sB), north = -(sA * sG - cA * cG * sB);       // 背面（画面の反対側）の向き
+  if (Math.hypot(east, north) < 0.35) { east = -cB * sA; north = cA * cB; }       // ほぼ水平に寝かせているときは、上の辺の向き
+  return (Math.atan2(east, north) / r + 360) % 360;
+}
+const compass = {
+  on: false, heading: null, acc: null, t: 0, src: null,
+  async start(){
+    if (this.on) return true;
+    try {
+      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+        if (await DeviceOrientationEvent.requestPermission() !== "granted") {
+          toast("「動きと向き」が許可されていないため、写真の撮影方向は残りません（位置は残ります）。", 5000); return false;
+        }
+      }
+    } catch { return false; }
+    const h = e => this.read(e);
+    if ("ondeviceorientationabsolute" in window) addEventListener("deviceorientationabsolute", h);
+    addEventListener("deviceorientation", h);
+    this.on = true; return true;
+  },
+  read(e){
+    let mag = null;
+    if (typeof e.webkitCompassHeading === "number" && e.webkitCompassHeading >= 0) { mag = e.webkitCompassHeading; this.acc = e.webkitCompassAccuracy; this.src = "iPhoneの方位磁針"; }
+    else if ((e.absolute || e.type === "deviceorientationabsolute") && e.alpha != null) { mag = camHeading(e.alpha, e.beta || 0, e.gamma || 0); this.acc = null; this.src = "方位磁針"; }
+    else return;   // 向きの基準がない値（北がわからない）は使わない
+    this.heading = (mag - DECL + 360) % 360;
+    this.t = Date.now();
+  },
+  now(){ return this.heading != null && Date.now() - this.t < 3000 ? this.heading : null; },
+};
+
+// 写真の種類の色（2026-11-30 本人の希望で色分け）。地質図の上でも見分けやすいよう、濃い色＋白い縁。種類を選んでいない写真は白地に黒い縁
+const KIND_COLOR = {"地形": "#6d4c41", "地質": "#e65100", "植生": "#2e7d32", "文化": "#6a1b9a", "その他": "#546e7a"};
+const kindColor = k => KIND_COLOR[k] || null;
+$("#photo-legend").innerHTML = "地図の写真の印：" + Object.entries(KIND_COLOR).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("") + '<span><i style="background:#fff;box-shadow:0 0 0 1.5px #333"></i>種類なし</span>';
+// 地図の写真の印：種類の色の丸＋撮影方向の扇形
+function photoIcon(h, kind){
+  const c = kindColor(kind) || "#333", body = kindColor(kind) ? `<circle r="7" fill="${c}" stroke="#fff" stroke-width="2"/><circle r="2.4" fill="#fff"/>`
+    : `<circle r="7" fill="#fff" stroke="#333" stroke-width="2.2"/><circle r="2.4" fill="#333"/>`;
+  const fan = h == null ? `<circle r="15" fill="none" stroke="${c}" stroke-width="1.5" stroke-dasharray="3 3"/>`
+    : `<g transform="rotate(${h.toFixed(1)})"><path d="M0 0L-9.3-19.9A22 22 0 0 1 9.3-19.9Z" fill="${c}" fill-opacity=".45" stroke="${c}" stroke-width="1.5"/></g>`;
+  return L.divIcon({className: "pmk", iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -14],
+    html: `<svg viewBox="-22 -22 44 44">${fan}${body}</svg>`});
+}
+const urlCache = new Map();
+const thumbURL = p => { if (!urlCache.has(p.id)) urlCache.set(p.id, URL.createObjectURL(p.thumb)); return urlCache.get(p.id); };
+const fmtClock = t => { const d = new Date(t), z = n => String(n).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+const photoMarkers = new Map();   // 写真のid → 地図の印
+// 写真の記録を、保存されている最新のものに対して直す（地質の自動記入・メモ・向きが同時に動いても上書きし合わないように）
+async function updatePhoto(id, fn){
+  const cur = await pdb.get(id); if (!cur) return null;
+  fn(cur); await pdb.put(cur);
+  const m = photoMarkers.get(id); if (m) m.photo = cur;
+  return cur;
+}
+const br = s => esc(s).replace(/\n/g, "<br>");
+const memoRows = p => [["地形種", p.landform], ["地質（撮影者）", p.geoObs], ["地質構造", p.structure], ["コメント", p.note]].filter(([, v]) => v);
+function memoHtml(p){
+  const rows = memoRows(p);
+  return rows.length ? `<div class="memo">${rows.map(([k, v]) => `<b>${k}：</b>${br(v)}`).join("<br>")}</div>` : "";
+}
+function photoPopupHtml(p){
+  const geo = p.geo ? `${esc(p.geo.lithology_ja)}<span class="note">（${esc(p.geo.formationAge_ja)}）</span>` : '<span class="note">（撮ったとき電波がなく、入っていません）</span>';
+  const hasMemo = p.kind || p.landform || p.geoObs || p.structure || p.note;
+  return `<div class="ppop" data-id="${p.id}"><img src="${thumbURL(p)}" alt="写真" data-act="view">
+    <div class="pr">${p.kind ? `<span class="kind" style="--kc:${kindColor(p.kind) || "#e65100"}">${esc(p.kind)}</span>` : ""}<b>${fmtClock(p.t)}</b>　撮影方向：<b>${dirName(p.heading)}</b>${p.headingSrc === "manual" ? "（手で直した）" : p.heading != null ? "（方位磁針）" : ""}<br>
+    位置の誤差 約${Math.round(p.acc || 0)} m<br>地質（自動）：${geo}${p.marks && p.marks.length ? '<br><span class="note">（書き込みあり・元の写真も保存）</span>' : ""}</div>${memoHtml(p)}
+    <div class="pa"><button data-act="memo">${hasMemo ? "メモを直す" : "メモを書く"}</button><button data-act="draw">${p.marks && p.marks.length ? "書き込みを直す" : "書き込む"}</button><button data-act="view">大きく見る</button><button data-act="dir">向きを直す</button><button data-act="save">写真を保存</button><button data-act="del">消す</button></div></div>`;
+}
+// 撮影者のメモ：はじめに写真の種類（地形・地質・植生・文化・その他）を選び、そのあと地質の見立て・地質構造・コメントを書く（2026-11-30 本人の希望）
+const KINDS = ["地形", "地質", "植生", "文化", "その他"];
+// 種類ごとのメモの欄（2026-11-30 本人の希望）：地形＝地形種・コメント／地質＝地質・地質構造・コメント／植生・文化・その他＝コメント
+const GEO_KINDS = ["地質"];
+const usesGeo = k => !k || GEO_KINDS.includes(k);
+$("#memo-kind").querySelectorAll("[data-k]").forEach(b => b.style.setProperty("--kc", kindColor(b.dataset.k)));
+function setMemoKind(k){
+  $("#memo").dataset.kind = k || "";
+  $("#memo-geo-wrap").hidden = !usesGeo(k);
+  $("#memo-lf-wrap").hidden = k !== "地形";
+  $("#memo-kind").querySelectorAll("[data-k]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.k === k)));
+  $("#memo-fields").setAttribute("aria-disabled", String(!k));
+  $("#memo-kind").classList.remove("need"); $("#memo-kind-hint").hidden = true;
+}
+$("#memo-kind").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (b) setMemoKind(b.dataset.k); });
+// 種類を選ぶ前に書く欄をさわったら、先に種類を選ぶよう知らせる
+$("#memo-fields").addEventListener("pointerdown", () => { if (!$("#memo").dataset.kind) { $("#memo-kind").classList.add("need"); $("#memo-kind-hint").hidden = false; } }, true);
+// afterShot：撮った直後の3番目として開く（見出しに 3/3）
+function openMemo(p, afterShot = false){
+  const box = $("#memo");
+  $("#memo-title").textContent = afterShot ? "3/3　写真のメモ" : "写真のメモ";
+  $("#memo-kind-sub").textContent = p.kind ? "直すときは押し直してください" : "はじめに1つ選んでください";
+  box.dataset.id = p.id;
+  $("#memo-img").src = thumbURL(p);
+  $("#memo-auto").textContent = `${fmtClock(p.t)}　撮影方向 ${dirName(p.heading)}　自動の地質：${p.geo ? p.geo.lithology_ja : "（電波がなく、入っていません）"}`;
+  $("#memo-lf").value = p.landform || ""; $("#memo-geo").value = p.geoObs || ""; $("#memo-str").value = p.structure || ""; $("#memo-note").value = p.note || "";
+  setMemoKind(p.kind || "");
+  box.hidden = false;
+}
+$("#memo-later").addEventListener("click", () => { $("#memo").hidden = true; });
+$("#memo-save").addEventListener("click", async () => {
+  const id = $("#memo").dataset.id, kind = $("#memo").dataset.kind, v = s => $(s).value.trim();
+  if (!kind) { $("#memo-kind").classList.add("need"); $("#memo-kind-hint").hidden = false; return toast("写真の種類（地形・地質・植生・文化・その他）を選んでください。", 3500); }
+  // 隠した欄（その種類で使わない「地形種」「地質」「地質構造」）は残さない。前に書いてあった分は、種類を地形・地質に戻せば画面には出る（残すまでは消えない）
+  const geo = usesGeo(kind);
+  const p = await updatePhoto(id, cur => { cur.kind = kind; cur.landform = kind === "地形" ? v("#memo-lf") : ""; cur.geoObs = geo ? v("#memo-geo") : ""; cur.structure = geo ? v("#memo-str") : ""; cur.note = v("#memo-note"); });
+  $("#memo").hidden = true;
+  if (!p) return toast("写真が見つかりませんでした。", 4000);
+  map.closePopup();
+  showKind(p);
+  toast("メモを残しました。");
+});
+// 種類が決まったら、地図の印と記録の板の小さい写真を種類の色に
+function showKind(p){
+  const m = photoMarkers.get(p.id); if (m) { m.photo = p; m.setIcon(photoIcon(p.heading, p.kind)); }
+  const th = $(`#rec-photos img[data-id="${p.id}"]`); if (th) { th.classList.toggle("k", !!p.kind); th.style.setProperty("--kc", kindColor(p.kind)); }
+}
+// 撮った直後の流れ：1 写真の種類 → 2 書き込み → 3 メモ（2026-11-30 本人の希望。どれも飛ばせる）
+function openKindPick(p){
+  $("#kindpick").dataset.id = p.id; $("#kp-img").src = thumbURL(p);
+  $("#kp-kinds").querySelectorAll("[data-k]").forEach(b => b.setAttribute("aria-pressed", "false"));
+  $("#kindpick").hidden = false;
+}
+$("#kp-kinds").querySelectorAll("[data-k]").forEach(b => b.style.setProperty("--kc", kindColor(b.dataset.k)));
+$("#kp-kinds").addEventListener("click", async e => {
+  const b = e.target.closest("[data-k]"); if (!b) return;
+  b.setAttribute("aria-pressed", "true");
+  const p = await updatePhoto($("#kindpick").dataset.id, cur => { cur.kind = b.dataset.k; });
+  $("#kindpick").hidden = true;
+  if (!p) return toast("写真が見つかりませんでした。", 4000);
+  showKind(p); openDraw(p, false, true);
+});
+$("#kp-later").addEventListener("click", async () => {
+  $("#kindpick").hidden = true;
+  const p = await pdb.get($("#kindpick").dataset.id); if (p) openDraw(p, false, true);
+});
+function addPhotoMarker(p, layer){
+  const m = L.marker([p.lat, p.lon], {icon: photoIcon(p.heading, p.kind), zIndexOffset: 1200})
+    .bindPopup(() => photoPopupHtml(m.photo), {maxWidth: 240, autoPanPaddingTopLeft: L.point(10, 72), autoPanPaddingBottomRight: L.point(10, 50)});
+  m.photo = p; photoMarkers.set(p.id, m);
+  return m.addTo(layer);
+}
+const recPhotoLayer = L.featureGroup().addTo(map);
+async function drawRecPhotos(){
+  recPhotoLayer.clearLayers();
+  const strip = $("#rec-photos");
+  if (!rec.data) { strip.innerHTML = ""; return; }
+  let list = [];
+  try { list = await pdb.byRec(rec.data.start); } catch { strip.innerHTML = '<span class="ph-note">写真の保存場所を開けませんでした。</span>'; return; }
+  list.sort((a, b) => a.t - b.t).forEach(p => addPhotoMarker(p, recPhotoLayer));
+  strip.innerHTML = list.length ? list.map(p => `<img src="${thumbURL(p)}" alt="" data-id="${p.id}"${p.kind ? ` class="k" style="--kc:${kindColor(p.kind)}"` : ""}>`).join("")
+    : '<span class="ph-note">まだ写真はありません。</span>';
+}
+function updatePhotoUI(){
+  const on = !!rec.data;
+  $("#btn-photo").hidden = !on; $("#rec-photo").hidden = !on; $("#photo-help").hidden = !on;
+  $("#rec-pocket").hidden = !(rec.data && rec.data.running);
+}
+
+// 撮影：ボタンを押した瞬間の位置と向きを控えてから、スマホのカメラを開く
+let pendingShot = null, photoBusy = false;
+function startShot(){
+  if (photoBusy) return toast("いま前の写真を残しています。少し待ってから押してください。", 3000);
+  if (!rec.data) return toast("写真は、記録しているあいだに撮れます。", 3500);
+  const f = geo.fix;
+  if (!f || Date.now() - f.t > 120000) return toast("いまの位置がまだわかりません。空の見える所で少し待ってから押してください。", 4500);
+  pendingShot = {t: Date.now(), lat: f.lat, lon: f.lon, acc: f.acc, alt: f.alt, heading: compass.now(), hsrc: compass.src, hacc: compass.acc};
+  if (!compass.on) compass.start();   // 次の写真から向きが入る（iPhoneは許可の確認が出る）
+  $("#photo-in").value = "";
+  $("#photo-in").click();
+}
+async function shrink(file, maxSide, q){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const s = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", q));
+    return {blob, w: c.width, h: c.height};
+  } finally { URL.revokeObjectURL(url); }
+}
+// カメラの写真（1200万〜5000万画素）を1回だけ読み込み、保存用（長い辺1600px）と小さい写真（360px）を作る。
+// 以前は元の写真を2回読み込んでいて、大きな写真ほど画面が数秒固まり、メモリも多く使っていた（2026-11-30の試験で判明）。
+// 写真の向き（縦撮り・横撮りの印）は、読み込むときにブラウザが直す。
+const toJpeg = (c, q) => new Promise((ok, ng) => c.toBlob(b => b ? ok(b) : ng(new Error("写真を作れませんでした")), "image/jpeg", q));
+async function makePhotoBlobs(file){
+  let src = null, w = 0, h = 0, url = null;
+  const release = () => { if (src && src.close) src.close(); if (url) URL.revokeObjectURL(url); src = null; url = null; };
+  try {
+    if (window.createImageBitmap) {
+      try { src = await createImageBitmap(file, {imageOrientation: "from-image"}); w = src.width; h = src.height; } catch { src = null; }
+    }
+    if (!src) {   // 古いブラウザ
+      url = URL.createObjectURL(file);
+      const img = new Image(); img.src = url; await img.decode();
+      src = img; w = img.naturalWidth; h = img.naturalHeight;
+    }
+    const s = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement("canvas");
+    c.width = Math.round(w * s); c.height = Math.round(h * s);
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+    release();   // 元の大きな写真は、ここで手放す
+    const t = Math.min(1, 360 / Math.max(c.width, c.height)), c2 = document.createElement("canvas");
+    c2.width = Math.round(c.width * t); c2.height = Math.round(c.height * t);
+    c2.getContext("2d").drawImage(c, 0, 0, c2.width, c2.height);
+    const big = {blob: await toJpeg(c, .82), w: c.width, h: c.height}, small = {blob: await toJpeg(c2, .72)};
+    c.width = c.height = c2.width = c2.height = 0;   // 画面に出さない絵の置き場所も空ける
+    return {big, small};
+  } finally { release(); }
+}
+const nextPaint = () => new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 0)));
+$("#photo-in").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0], shot = pendingShot; pendingShot = null;
+  if (!file || !shot || !rec.data) return;
+  photoBusy = true; $("#photo-busy").hidden = false;
+  await nextPaint();   // 「写真を残しています…」を先に画面に出してから、重い処理に入る
+  try {
+    const {big, small} = await makePhotoBlobs(file);
+    const p = {id: shot.t + "-" + Math.random().toString(36).slice(2, 6), rec: rec.data.start, t: shot.t,
+               lat: shot.lat, lon: shot.lon, acc: shot.acc, alt: shot.alt,
+               heading: shot.heading, headingSrc: shot.heading == null ? null : "compass", headingDevice: shot.hsrc, headingAcc: shot.hacc,
+               w: big.w, h: big.h, blob: big.blob, thumb: small.blob, geo: null, name: file.name || "",
+               kind: "", landform: "", geoObs: "", structure: "", note: ""};   // 撮影者のメモ（種類・地形種・地質の見立て・地質構造・コメント）
+    await pdb.put(p);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    await drawRecPhotos();
+    photoBusy = false; $("#photo-busy").hidden = true;
+    toast(`写真を残しました（撮影方向：${dirName(p.heading)}）。`, 3000);
+    // 撮った直後：写真の種類 → 書き込み → メモ の順に開く（2026-11-30 本人の希望。それぞれ「あとで選ぶ」「書き込まない」「あとで書く」で飛ばせる）
+    openKindPick(p);
+    // その場所の地質を調べて写真に添える（電波がなければあとで）
+    try {
+      const r = await fetch(LEGEND_API + p.lat.toFixed(6) + "," + p.lon.toFixed(6));
+      if (r.ok) {
+        const g = await r.json();
+        if (g && g.lithology_ja) {
+          const geoAuto = {lithology_ja: g.lithology_ja, formationAge_ja: g.formationAge_ja, group_ja: g.group_ja, symbol: g.symbol};
+          await updatePhoto(p.id, cur => { cur.geo = geoAuto; });
+          if (!$("#memo").hidden && $("#memo").dataset.id === p.id) $("#memo-auto").textContent = `${fmtClock(p.t)}　撮影方向 ${dirName(p.heading)}　自動の地質：${g.lithology_ja}`;
+        }
+      }
+    } catch { /* 電波なし */ }
+  } catch (err) {
+    toast("写真を残せませんでした（" + err.message + "）。スマホの空き容量を確かめてください。", 6000);
+  } finally {
+    photoBusy = false; $("#photo-busy").hidden = true;
+  }
+});
+$("#btn-photo").addEventListener("click", startShot);
+$("#rec-photo").addEventListener("click", startShot);
+$("#rec-photos").addEventListener("click", e => {
+  const img = e.target.closest("img[data-id]"); if (!img) return;
+  const m = photoMarkers.get(img.dataset.id); if (!m) return;
+  if (!wide()) setSheet("peek");
+  map.flyTo(m.getLatLng(), Math.max(map.getZoom(), 17), {duration: .6});
+  map.once("moveend", () => m.openPopup());
+});
+
+// 写真の印の吹き出しのボタン
+async function savePhotoFile(p){
+  const d = new Date(p.t), z = n => String(n).padStart(2, "0");
+  const f = new File([p.blobMarked || p.blob], `tb_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.jpg`, {type: "image/jpeg"});
+  if (navigator.canShare && navigator.canShare({files: [f]})) {
+    try { await navigator.share({files: [f]}); return; } catch (err) { if (err.name === "AbortError") return; }
+  }
+  saveFile(f);
+}
+function openViewer(p){
+  const v = $("#viewer"), img = v.querySelector("img");
+  img.src = URL.createObjectURL(p.blobMarked || p.blob); v.dataset.id = p.id;
+  $("#viewer-cap").innerHTML = (p.kind ? `【${esc(p.kind)}】` : "") + esc(`${fmtClock(p.t)}　撮影方向 ${dirName(p.heading)}${p.geo ? "　自動の地質：" + p.geo.lithology_ja : ""}`) +
+    memoRows(p).map(([k, v]) => `<br>${k}：${br(v)}`).join("");
+  v.hidden = false;
+}
+function closeViewer(){ const v = $("#viewer"), img = v.querySelector("img"); if (img.src) URL.revokeObjectURL(img.src); img.removeAttribute("src"); v.hidden = true; }
+$("#viewer-close").addEventListener("click", closeViewer);
+$("#viewer-draw").addEventListener("click", async () => { const p = await pdb.get($("#viewer").dataset.id); if (!p) return; closeViewer(); openDraw(p, true); });
+$("#viewer-save").addEventListener("click", async () => { const p = await pdb.get($("#viewer").dataset.id); if (p) savePhotoFile(p); });
+// 吹き出しのボタンは、ページ全体でまとめて受ける。吹き出しは開き直すたびに中身が描き直されるので、
+// 吹き出しの中に直接付けると、同じ印を2回押したときにボタンが効かなくなるため（2026-11-27の試験で判明）。
+document.addEventListener("click", async e => {
+    const box = e.target.closest(".ppop"); if (!box) return;
+    const b = e.target.closest("[data-act]"); if (!b || !box.contains(b)) return;
+    const m = photoMarkers.get(box.dataset.id); if (!m) return;
+    const p = (await pdb.get(m.photo.id)) || m.photo; m.photo = p;   // メモ・地質が入った最新のもの
+    if (b.dataset.act === "memo") { map.closePopup(); openMemo(p); }
+    if (b.dataset.act === "view") openViewer(p);
+    if (b.dataset.act === "draw") { map.closePopup(); openDraw(p); }
+    if (b.dataset.act === "save") savePhotoFile(p);
+    if (b.dataset.act === "del") {
+      if (!confirm("この写真を消します。消すと元に戻せません。よろしいですか？")) return;
+      await pdb.del(p.id); URL.revokeObjectURL(urlCache.get(p.id)); urlCache.delete(p.id);
+      m.remove(); photoMarkers.delete(p.id); map.closePopup();
+      if (rec.data && p.rec === rec.data.start) drawRecPhotos(); else bumpPhotoCount(p.rec, -1);
+    }
+    if (b.dataset.act === "dir") {
+      if (box.querySelector(".hed")) return;
+      const start = p.heading ?? 0, before = p.heading;
+      box.insertAdjacentHTML("beforeend", `<div class="hed">撮影方向：<b class="hv">${dirName(start)}</b>
+        <input type="range" min="0" max="359" step="1" value="${Math.round(start)}">
+        <div class="pa"><button data-h="-10">−10°</button><button data-h="10">＋10°</button><button data-h="ok"><b>決める</b></button><button data-h="cancel">やめる</button></div></div>`);
+      // 欄が増えたぶん、吹き出しが画面の上にはみ出したら地図をずらす（中身は描き直さない）
+      const top = box.closest(".leaflet-popup").getBoundingClientRect().top;
+      if (top < 72) map.panBy([0, top - 72]);
+      // 吹き出しの中身は高さに上限があり中で動くので、足した欄が下に隠れないよう、そこまで送る（2026-11-28 手順書づくりで判明）
+      box.querySelector(".hed").scrollIntoView({block: "nearest"});
+      const rng = box.querySelector(".hed input"), show = h => { box.querySelector(".hv").textContent = dirName(h); m.setIcon(photoIcon(h, m.photo.kind)); };
+      rng.addEventListener("input", () => show(+rng.value));
+      show(start);
+      box.querySelector(".hed").addEventListener("click", async ev2 => {
+        const k = ev2.target.closest("[data-h]"); if (!k) return; ev2.stopPropagation();
+        if (k.dataset.h === "ok") {
+          const h = +rng.value;
+          await updatePhoto(p.id, cur => { cur.heading = h; cur.headingSrc = "manual"; });
+          m.setIcon(photoIcon(h, m.photo.kind)); map.closePopup(); toast(`撮影方向を ${dirName(h)} に直しました。`);
+        }
+        else if (k.dataset.h === "cancel") { m.setIcon(photoIcon(before, m.photo.kind)); map.closePopup(); }
+        else { rng.value = (+rng.value + +k.dataset.h + 360) % 360; show(+rng.value); }
+      });
+    }
+});
+
+// ---------- 写真への書き込み（矢印・丸・自由線・番号） ----------
+// 元の写真（blob）はそのまま残し、書き込みは marks（写真の幅・高さを1とした割合の座標）として別に持つ。
+// 書き込みを焼き込んだ写真は blobMarked。吹き出し・拡大・保存・送るときはこちらを使い、ZIPには元の写真も入れる。
+const LIGHT_INK = ["#ffd600", "#ffffff"];
+function drawMarks(g, marks, W, H){
+  const S = Math.max(W, H);
+  g.save(); g.lineCap = "round"; g.lineJoin = "round";
+  for (const k of marks) {
+    const lw = S * (k.w === 2 ? 0.009 : 0.005), light = LIGHT_INK.includes(k.c);
+    g.strokeStyle = g.fillStyle = k.c; g.lineWidth = lw;
+    g.shadowColor = light ? "rgba(0,0,0,.7)" : "rgba(255,255,255,.75)"; g.shadowBlur = lw * .9;   // どんな地の色でも見えるように縁をぼかす
+    if (k.t === "arrow") {
+      const x1 = k.a[0] * W, y1 = k.a[1] * H, x2 = k.b[0] * W, y2 = k.b[1] * H, ang = Math.atan2(y2 - y1, x2 - x1);
+      const hl = Math.max(lw * 3.6, S * 0.024), sp = .5;
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2 - Math.cos(ang) * hl * .8, y2 - Math.sin(ang) * hl * .8); g.stroke();
+      g.beginPath(); g.moveTo(x2, y2);
+      g.lineTo(x2 - hl * Math.cos(ang - sp), y2 - hl * Math.sin(ang - sp)); g.lineTo(x2 - hl * Math.cos(ang + sp), y2 - hl * Math.sin(ang + sp));
+      g.closePath(); g.fill();
+    } else if (k.t === "circle") {
+      const cx = (k.a[0] + k.b[0]) / 2 * W, cy = (k.a[1] + k.b[1]) / 2 * H;
+      const rx = Math.abs(k.b[0] - k.a[0]) / 2 * W, ry = Math.abs(k.b[1] - k.a[1]) / 2 * H;
+      g.beginPath(); g.ellipse(cx, cy, Math.max(rx, 1), Math.max(ry, 1), 0, 0, Math.PI * 2); g.stroke();
+    } else if (k.t === "free") {
+      g.beginPath(); k.p.forEach(([x, y], i) => i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H));
+      if (k.p.length === 1) g.lineTo(k.p[0][0] * W + .1, k.p[0][1] * H);
+      g.stroke();
+    } else if (k.t === "num") {
+      const x = k.a[0] * W, y = k.a[1] * H, r = S * (k.w === 2 ? 0.03 : 0.022);
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      g.shadowBlur = 0; g.lineWidth = r * .14; g.strokeStyle = light ? "#111" : "#fff"; g.stroke();
+      g.fillStyle = light ? "#111" : "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = `700 ${Math.round(r * (k.n > 9 ? 1.05 : 1.3))}px system-ui, -apple-system, sans-serif`;
+      g.fillText(String(k.n), x, y + r * .06);
+    }
+  }
+  g.restore();
+}
+const dw = {p: null, img: null, url: null, marks: [], start: "[]", tool: "arrow", color: "#e53935", w: 1, cur: null, pid: null, fromViewer: false};
+const dwCv = $("#dw-canvas");
+function dwRender(){
+  if (!dw.img) return;
+  const g = dwCv.getContext("2d"), W = dwCv.width, H = dwCv.height;
+  g.clearRect(0, 0, W, H); g.drawImage(dw.img, 0, 0, W, H);
+  drawMarks(g, dw.cur ? [...dw.marks, dw.cur] : dw.marks, W, H);
+  $("#dw-undo").disabled = $("#dw-clear").disabled = !dw.marks.length;
+}
+function dwLayout(){
+  if (!dw.img || $("#draw").hidden) return;
+  const r = $("#draw .dw-stage").getBoundingClientRect(), iw = dw.img.naturalWidth, ih = dw.img.naturalHeight;
+  const s = Math.min((r.width - 8) / iw, (r.height - 8) / ih), dpr = window.devicePixelRatio || 1;
+  const cw = Math.max(1, Math.floor(iw * s)), ch = Math.max(1, Math.floor(ih * s));
+  dwCv.style.width = cw + "px"; dwCv.style.height = ch + "px";
+  dwCv.width = Math.round(cw * dpr); dwCv.height = Math.round(ch * dpr);
+  dwRender();
+}
+// fromViewer：拡大表示から開いた（閉じたら拡大表示に戻る）／afterShot：撮った直後（閉じたらメモの画面へ）
+async function openDraw(p, fromViewer = false, afterShot = false){
+  const url = URL.createObjectURL(p.blob), img = new Image();   // 書き込むのは、いつも元の写真の上
+  img.src = url;
+  try { await img.decode(); } catch { URL.revokeObjectURL(url); if (afterShot) openMemo(p, true); return toast("写真を開けませんでした。", 4000); }
+  Object.assign(dw, {p, img, url, marks: JSON.parse(JSON.stringify(p.marks || [])), cur: null, pid: null, fromViewer, afterShot});
+  dw.start = JSON.stringify(dw.marks);
+  $("#dw-cancel").textContent = afterShot ? "書き込まない" : "やめる";
+  $("#dw-save").textContent = afterShot ? "残して次へ" : "残す";
+  $("#draw .dw-top span").textContent = afterShot ? "2/3　撮った写真に書き込む" : "写真に書き込む";
+  $("#draw").hidden = false;
+  requestAnimationFrame(dwLayout);
+}
+function closeDraw(){
+  $("#draw").hidden = true;
+  if (dw.url) URL.revokeObjectURL(dw.url);
+  Object.assign(dw, {p: null, img: null, url: null, marks: [], cur: null, pid: null});
+}
+window.addEventListener("resize", () => requestAnimationFrame(dwLayout));
+const dwPt = e => { const r = dwCv.getBoundingClientRect(), c = v => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
+  return [c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height)]; };
+dwCv.addEventListener("pointerdown", e => {
+  if (!dw.img || dw.cur) return;   // 2本目の指は使わない
+  e.preventDefault();
+  const q = dwPt(e), c = dw.color, w = dw.w;
+  dw.pid = e.pointerId; try { dwCv.setPointerCapture(e.pointerId); } catch {}
+  if (dw.tool === "num") dw.cur = {t: "num", a: q, n: Math.max(0, ...dw.marks.filter(k => k.t === "num").map(k => k.n)) + 1, c, w};
+  else if (dw.tool === "free") dw.cur = {t: "free", p: [q], c, w};
+  else dw.cur = {t: dw.tool, a: q, b: q, c, w};
+  dwRender();
+});
+dwCv.addEventListener("pointermove", e => {
+  if (!dw.cur || e.pointerId !== dw.pid) return;
+  e.preventDefault();
+  const q = dwPt(e), k = dw.cur;
+  if (k.t === "num") k.a = q;   // 番号は指を離すまで動かせる
+  else if (k.t === "free") { const l = k.p.at(-1); if (Math.hypot(q[0] - l[0], q[1] - l[1]) > .003) k.p.push(q); }
+  else k.b = q;
+  dwRender();
+});
+function dwEnd(e){
+  if (!dw.cur || e.pointerId !== dw.pid) return;
+  const k = dw.cur; dw.cur = null; dw.pid = null;
+  let keep = e.type !== "pointercancel";
+  if (k.t === "arrow") keep = keep && Math.hypot(k.b[0] - k.a[0], k.b[1] - k.a[1]) > .025;    // 短すぎるのは、さわっただけとみなす
+  if (k.t === "circle") keep = keep && Math.abs(k.b[0] - k.a[0]) > .015 && Math.abs(k.b[1] - k.a[1]) > .015;
+  if (k.t === "free") keep = keep && k.p.length > 1;
+  if (keep) dw.marks.push(k);
+  else if (k.t !== "num" && e.type !== "pointercancel") toast(k.t === "arrow" ? "矢印は、指を置いたまま矢の向きへなぞってください。" : k.t === "circle" ? "丸は、囲みたい所を斜めになぞってください。" : "線は、指を置いたままなぞってください。", 3000);
+  dwRender();
+}
+dwCv.addEventListener("pointerup", dwEnd);
+dwCv.addEventListener("pointercancel", dwEnd);
+const pressOne = (box, sel, b) => box.querySelectorAll(sel).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+$("#dw-tools").addEventListener("click", e => { const b = e.target.closest("[data-tool]"); if (!b) return; dw.tool = b.dataset.tool; pressOne($("#dw-tools"), "[data-tool]", b); });
+$("#dw-opts").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.color) { dw.color = b.dataset.color; pressOne($("#dw-opts"), "[data-color]", b); }
+  if (b.dataset.w) { dw.w = +b.dataset.w; pressOne($("#dw-opts"), "[data-w]", b); }
+});
+$("#dw-undo").addEventListener("click", () => { dw.marks.pop(); dwRender(); });
+$("#dw-clear").addEventListener("click", () => {
+  if (!dw.marks.length || !confirm("書き込みを全部消します。よろしいですか？（「残す」を押すまでは写真に反映されません）")) return;
+  dw.marks = []; dwRender();
+});
+// 撮った直後に開いたときは、閉じたらメモの画面へ進む（地質の自動記入が入った最新のものを開く）
+const memoAfterShot = async p => { const cur = (await pdb.get(p.id)) || p; openMemo(cur, true); };
+$("#dw-cancel").addEventListener("click", () => {
+  const p = dw.p, back = dw.fromViewer, shot = dw.afterShot;
+  if (JSON.stringify(dw.marks) !== dw.start && !confirm("書き込みを残さずに閉じます。よろしいですか？")) return;
+  closeDraw();
+  if (back && p) openViewer(p);
+  if (shot && p) memoAfterShot(p);
+});
+$("#dw-save").addEventListener("click", async () => {
+  const p = dw.p, marks = dw.marks, back = dw.fromViewer, shot = dw.afterShot; if (!p || !dw.img) return;
+  if (shot && !marks.length && dw.start === "[]") { closeDraw(); return memoAfterShot(p); }   // 何も書かずに「次へ」
+  const btn = $("#dw-save"); btn.disabled = true;
+  try {
+    let marked = null, thumb;
+    if (marks.length) {
+      const W = dw.img.naturalWidth, H = dw.img.naturalHeight, c = document.createElement("canvas");
+      c.width = W; c.height = H; const g = c.getContext("2d");
+      g.drawImage(dw.img, 0, 0); drawMarks(g, marks, W, H);
+      marked = await new Promise(ok => c.toBlob(ok, "image/jpeg", .85));
+      if (!marked) throw new Error("写真を作れませんでした");
+      thumb = (await shrink(marked, 360, .72)).blob;
+    } else thumb = (await shrink(p.blob, 360, .72)).blob;   // 書き込みを全部消したときは元の写真に戻す
+    const cur = await updatePhoto(p.id, x => { x.marks = marks; x.blobMarked = marked; x.thumb = thumb; x.markedAt = marks.length ? Date.now() : null; });
+    if (!cur) throw new Error("写真が見つかりません");
+    const old = urlCache.get(p.id); if (old) { URL.revokeObjectURL(old); urlCache.delete(p.id); }   // 小さい写真を描き直す
+    if (rec.data && cur.rec === rec.data.start) await drawRecPhotos();
+    closeDraw();
+    toast(marks.length ? `書き込みを残しました（${marks.length}か所）。元の写真もそのまま残っています。` : "書き込みをなくし、元の写真に戻しました。", 3500);
+    if (back) openViewer(cur);
+    if (shot) openMemo(cur, true);
+  } catch (err) {
+    toast("書き込みを残せませんでした（" + err.message + "）。", 5000);
+    if (shot && $("#draw").hidden) memoAfterShot(p);
+  } finally { btn.disabled = false; }
+});
+
+// 前回の記録が途中で残っていたら、一時停止の状態で戻す
+step("記録の続き", () => {
+  const d = store.get(REC_KEY, null);
+  if (d && d.segs) {
+    if (d.running) { d.elapsed += Math.max(0, ((d.segs.flat().at(-1)?.[3] || d.runFrom) - d.runFrom) / 1000); d.running = false; }
+    rec.data = d; drawRec(); store.set(REC_KEY, d); drawRecPhotos();
+    toast("前回の記録の途中です。続けるときは「記録」タブで「再開」を押してください。", 5000);
+  }
+  recUI();
+});
+
+// ---------- 保存した記録の一覧・地図に出す・送る ----------
+const shownTracks = {};
+const trackLayer = L.featureGroup().addTo(map);
+function toggleTrack(t){
+  if (shownTracks[t.id]) { trackLayer.removeLayer(shownTracks[t.id]); delete shownTracks[t.id]; hideTrackPhotos(t.id); renderTracks(); return; }
+  const g = L.featureGroup(t.segs.filter(s => s.length > 1).map(s => L.polyline(s.map(p2ll), {color: "#7b3fa0", weight: 5, opacity: .85})))
+    .bindPopup(`<b>${esc(t.name)}</b><br>${t.km.toFixed(2)} km`);
+  shownTracks[t.id] = g.addTo(trackLayer);
+  if (!wide()) setSheet("peek");
+  map.fitBounds(g.getBounds(), {padding: [40, 40], maxZoom: 16});
+  renderTracks();
+  // この記録で撮った写真も出す（線の吹き出しと取り合わないよう、別のまとまりにする）
+  if (t.recStart) pdb.byRec(t.recStart).then(ps => {
+    if (shownTracks[t.id] !== g || !ps.length) return;
+    shownTrackPhotos[t.id] = L.layerGroup().addTo(map);
+    ps.forEach(p => addPhotoMarker(p, shownTrackPhotos[t.id]));
+  }).catch(() => {});
+}
+const shownTrackPhotos = {};
+function hideTrackPhotos(id){ if (shownTrackPhotos[id]) { map.removeLayer(shownTrackPhotos[id]); delete shownTrackPhotos[id]; } }
+// 写真を消したときに、保存した記録の「写真○枚」を合わせる
+function bumpPhotoCount(recStart, d){
+  const list = store.get(TRACKS_KEY, []), t = list.find(x => x.recStart === recStart);
+  if (!t) return;
+  t.photoCount = Math.max(0, (t.photoCount || 0) + d); store.set(TRACKS_KEY, list); renderTracks();
+}
+function renderTracks(){
+  const list = store.get(TRACKS_KEY, []);
+  $("#tracks").innerHTML = list.length ? list.map(t => `<li data-id="${t.id}">
+      <div class="tn">${esc(t.name)}</div>
+      <div class="ts">${t.km.toFixed(2)} km${t.sec ? "・" + fmtDur(t.sec) : ""}${t.photoCount ? `・写真${t.photoCount}枚` : ""}${t.src === "import" ? "・読み込み" : ""}${t.replacedFrom ? `<br>道：${esc(t.replacedFrom)} に差し替え済み` : ""}</div>
+      <div class="ta"><button class="btn" data-act="show">${shownTracks[t.id] ? "地図から外す" : "地図で見る"}</button>
+        <button class="btn primary" data-act="send">送る</button>
+        <button class="btn" data-act="save">ファイルに保存</button>
+        ${t.src === "rec" ? `<button class="btn" data-act="replace">道をほかのアプリのGPXに差し替え</button>` : ""}
+        ${t.orig ? `<button class="btn" data-act="restore">元の道に戻す</button>` : ""}
+        ${"caches" in window && location.protocol.startsWith("http") ? `<button class="btn" data-act="dl">この道の周りを電波なし用に保存</button>` : ""}
+        <button class="btn" data-act="del">消す</button></div></li>`).join("")
+    : '<li class="empty">まだ記録はありません。</li>';
+}
+const xmlEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
+function buildGpx(t){
+  const pt = p => `<trkpt lat="${p[0].toFixed(7)}" lon="${p[1].toFixed(7)}">` +
+    (p[2] != null ? `<ele>${(+p[2]).toFixed(1)}</ele>` : "") + (p[3] ? `<time>${new Date(p[3]).toISOString()}</time>` : "") + "</trkpt>";
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="TB現場調査サポート（試作）" xmlns="http://www.topografix.com/GPX/1/1">
+<metadata><name>${xmlEsc(t.name)}</name>${t.start ? `<time>${new Date(t.start).toISOString()}</time>` : ""}</metadata>
+<trk><name>${xmlEsc(t.name)}</name><desc>${xmlEsc(`距離 ${t.km.toFixed(2)} km`)}</desc>
+${t.segs.filter(s => s.length).map(s => "<trkseg>\n" + s.map(pt).join("\n") + "\n</trkseg>").join("\n")}
+</trk>
+</gpx>
+`;
+}
+function gpxFile(t){
+  const d = new Date(t.start || Date.now()), z = n => String(n).padStart(2, "0");
+  const fn = `tb_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.gpx`;
+  return new File([buildGpx(t)], fn, {type: "application/gpx+xml"});
+}
+
+// ---------- 写真つきで送る（ZIP）：GPX＋位置と向きを書き込んだ写真＋一覧表＋Google Earth用＋説明書き ----------
+const enc = new TextEncoder();
+const z2 = n => String(n).padStart(2, "0");
+const stamp = (t, sep1 = "", sep2 = "_", sep3 = "") => { const d = new Date(t); return `${d.getFullYear()}${sep1}${z2(d.getMonth() + 1)}${sep1}${z2(d.getDate())}${sep2}${z2(d.getHours())}${sep3}${z2(d.getMinutes())}${sep3}${z2(d.getSeconds())}`; };
+const photoFileName = (p, i) => `P${z2(i + 1)}_${stamp(p.t)}.jpg`;
+const headingText = p => p.heading == null ? "向きなし" : `${dirName(p.heading)}（真北から時計回り・${p.headingSrc === "manual" ? "手で直した" : "方位磁針"}）`;
+function memoLines(p){
+  return [`撮影日時：${stamp(p.t, "/", " ", ":")}`, `写真の種類：${p.kind || "（未選択）"}`, `撮影方向：${headingText(p)}`,
+          `位置：${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}（誤差 約${Math.round(p.acc || 0)} m）`,
+          `地質（自動・産総研シームレス地質図）：${p.geo ? `${p.geo.lithology_ja}（${p.geo.formationAge_ja}）` : "未取得"}`,
+          ...(p.kind === "地形" || p.landform ? [`地形種：${p.landform || ""}`] : []),
+          ...((p.kind && usesGeo(p.kind)) || p.geoObs || p.structure ? [`地質（撮影者）：${p.geoObs || ""}`, `地質構造：${p.structure || ""}`] : []), `コメント：${p.note || ""}`];
+}
+
+// ZIP（圧縮なしで束ねるだけ。写真はもともと圧縮されているため）。ファイル名はUTF-8の印つき
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8){ let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files){
+  const parts = [], cd = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), d = new Date(f.date || Date.now());
+    const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const crc = crc32(f.data), size = f.data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint16(10, time, true); lh.setUint16(12, date, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, name.length, true);
+    parts.push(lh.buffer, name, f.data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(12, time, true); ch.setUint16(14, date, true); ch.setUint32(16, crc, true);
+    ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+    cd.push(ch.buffer, name);
+    off += 30 + name.length + size;
+  }
+  const cdSize = cd.reduce((s, b) => s + b.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cd, end.buffer], {type: "application/zip"});
+}
+
+// 写真ファイルの中に、位置・撮影方向・日時・メモを書き込む（Exif）。地図ソフトや写真ソフトで読める形
+function buildExif(p, title){
+  const u16 = v => { const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, v, true); return b; };
+  const u32 = v => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, v, true); return b; };
+  const rat = arr => { const b = new Uint8Array(8 * arr.length), dv = new DataView(b.buffer); arr.forEach(([n, d], i) => { dv.setUint32(i * 8, n, true); dv.setUint32(i * 8 + 4, d, true); }); return b; };
+  const ascii = s => enc.encode(s.replace(/[^\x20-\x7e]/g, "?") + "\0");
+  const utf16 = s => { const b = new Uint8Array(s.length * 2 + 2); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b[i * 2] = c & 255; b[i * 2 + 1] = c >> 8; } return b; };
+  const E = (tag, type, data) => ({tag, type, data, count: [0, 1, 1, 2, 4, 8, 0, 1][type] ? data.length / [0, 1, 1, 2, 4, 8, 0, 1][type] : data.length});
+  const dms = v => { v = Math.abs(v); const d = Math.floor(v), mf = (v - d) * 60, m = Math.floor(mf); return [[d, 1], [m, 1], [Math.round((mf - m) * 60 * 1000), 1000]]; };
+  const d = new Date(p.t), local = stamp(p.t, ":", " ", ":"), off = -d.getTimezoneOffset();
+  const tz = `${off >= 0 ? "+" : "-"}${z2(Math.floor(Math.abs(off) / 60))}:${z2(Math.abs(off) % 60)}`;
+  const memo = memoLines(p).join("\n");
+  const ifd0 = [E(0x010E, 2, ascii(`TB-genba photo ${title}`)), E(0x0112, 3, u16(1)), E(0x0131, 2, ascii("TB Genba Chosa Support (Tamura Boring Co., Ltd.)")),
+                E(0x0132, 2, ascii(local)), E(0x9C9B, 1, utf16(`TB現場調査サポート ${title}`)), E(0x9C9C, 1, utf16(memo)),
+                E(0x8769, 4, u32(0)), E(0x8825, 4, u32(0))];
+  const uc = new Uint8Array(8 + memo.length * 2); uc.set(enc.encode("UNICODE\0")); uc.set(utf16(memo).subarray(0, memo.length * 2), 8);
+  const exif = [E(0x9003, 2, ascii(local)), E(0x9011, 2, ascii(tz)), E(0x9286, 7, uc)];
+  const u = new Date(p.t);
+  const gps = [E(0x0000, 1, new Uint8Array([2, 3, 0, 0])), E(0x0001, 2, ascii(p.lat >= 0 ? "N" : "S")), E(0x0002, 5, rat(dms(p.lat))),
+               E(0x0003, 2, ascii(p.lon >= 0 ? "E" : "W")), E(0x0004, 5, rat(dms(p.lon))),
+               E(0x0007, 5, rat([[u.getUTCHours(), 1], [u.getUTCMinutes(), 1], [u.getUTCSeconds(), 1]])),
+               E(0x001D, 2, ascii(`${u.getUTCFullYear()}:${z2(u.getUTCMonth() + 1)}:${z2(u.getUTCDate())}`))];
+  if (p.alt != null) gps.push(E(0x0005, 1, new Uint8Array([p.alt < 0 ? 1 : 0])), E(0x0006, 5, rat([[Math.round(Math.abs(p.alt) * 100), 100]])));
+  if (p.heading != null) gps.push(E(0x0010, 2, ascii("T")), E(0x0011, 5, rat([[Math.round(p.heading * 100), 100]])));
+  if (p.acc != null) gps.push(E(0x001F, 5, rat([[Math.round(p.acc * 10), 10]])));
+  [ifd0, exif, gps].forEach(f => f.sort((a, b) => a.tag - b.tag));
+  const size = f => 2 + f.length * 12 + 4 + f.reduce((s, e) => s + (e.data.length > 4 ? e.data.length + (e.data.length & 1) : 0), 0);
+  const o0 = 8, oE = o0 + size(ifd0), oG = oE + size(exif), total = oG + size(gps);
+  ifd0.find(e => e.tag === 0x8769).data = u32(oE); ifd0.find(e => e.tag === 0x8825).data = u32(oG);
+  const buf = new Uint8Array(total), dv = new DataView(buf.buffer);
+  buf.set([0x49, 0x49]); dv.setUint16(2, 42, true); dv.setUint32(4, 8, true);
+  const write = (f, at) => {
+    dv.setUint16(at, f.length, true);
+    let dataAt = at + 2 + f.length * 12 + 4;
+    f.forEach((e, i) => {
+      const q = at + 2 + i * 12;
+      dv.setUint16(q, e.tag, true); dv.setUint16(q + 2, e.type, true); dv.setUint32(q + 4, e.count, true);
+      if (e.data.length <= 4) buf.set(e.data, q + 8);
+      else { dv.setUint32(q + 8, dataAt, true); buf.set(e.data, dataAt); dataAt += e.data.length + (e.data.length & 1); }
+    });
+  };
+  write(ifd0, o0); write(exif, oE); write(gps, oG);
+  return buf;
+}
+async function jpegWithExif(p, title, blob = p.blob){
+  const jpg = new Uint8Array(await blob.arrayBuffer());
+  if (jpg[0] !== 0xFF || jpg[1] !== 0xD8) return jpg;   // JPEGでなければそのまま
+  const tiff = buildExif(p, title), len = 2 + 6 + tiff.length;
+  const out = new Uint8Array(jpg.length + 2 + len);
+  out.set([0xFF, 0xD8, 0xFF, 0xE1, len >> 8, len & 255]); out.set(enc.encode("Exif\0\0"), 6); out.set(tiff, 12); out.set(jpg.subarray(2), 12 + tiff.length);
+  return out;
+}
+// Google Earth の写真の印（向きの矢印・向きなしの丸）
+async function iconPng(arrow, color = "#e65100"){
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d");
+  g.translate(32, 32); g.lineWidth = 4; g.strokeStyle = "#fff"; g.fillStyle = color;
+  if (arrow) { g.beginPath(); g.moveTo(0, -28); g.lineTo(16, 6); g.lineTo(5, 2); g.lineTo(5, 26); g.lineTo(-5, 26); g.lineTo(-5, 2); g.lineTo(-16, 6); g.closePath(); g.stroke(); g.fill(); }
+  else { g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.stroke(); g.fill(); }
+  return new Uint8Array(await (await new Promise(ok => c.toBlob(ok, "image/png"))).arrayBuffer());
+}
+const KIND_FILE = {"地形": "_chikei", "地質": "_chishitsu", "植生": "_shokusei", "文化": "_bunka", "その他": "_sonota"};   // 印の画像のファイル名（半角）
+const csvCell = v => { const s = String(v ?? ""); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+async function buildPackage(t){
+  const photos = t.recStart ? (await pdb.byRec(t.recStart)).sort((a, b) => a.t - b.t) : [];
+  if (!photos.length) return gpxFile(t);
+  const base = gpxFile(t).name.replace(/\.gpx$/, ""), when = t.start || Date.now();
+  const names = photos.map(photoFileName);
+  // GPX：写真の地点を wpt として足す（写真ファイルへのリンクつき）
+  const wpts = photos.map((p, i) => `<wpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}">${p.alt != null ? `<ele>${(+p.alt).toFixed(1)}</ele>` : ""}<time>${new Date(p.t).toISOString()}</time>` +
+    `<name>写真${z2(i + 1)}${p.kind ? `（${xmlEsc(p.kind)}）` : ""}</name><cmt>${xmlEsc("撮影方向 " + headingText(p))}</cmt><desc>${xmlEsc(memoLines(p).join("\n"))}</desc>` +
+    `<link href="photos/${names[i]}"><text>写真${z2(i + 1)}</text><type>image/jpeg</type></link><sym>Camera</sym>${p.kind ? `<type>${xmlEsc(p.kind)}</type>` : ""}</wpt>`).join("\n");
+  const gpx = buildGpx(t).replace(/<\/metadata>\n/, `</metadata>\n${wpts}\n`);
+  // 一覧表（Excelで文字化けしないよう、先頭にBOM）
+  const head = ["番号", "写真ファイル", "写真の種類", "撮影日時", "緯度", "経度", "標高m", "位置の誤差m", "撮影方向（真北から時計回り°）", "撮影方向（16方位）", "方向の決め方",
+                "地質（自動）", "地質時代（自動）", "地質の大区分（自動）", "地形種", "地質（撮影者）", "地質構造", "コメント", "書き込み", "元の写真（書き込み前）"];
+  const marked = p => !!(p.blobMarked && p.marks && p.marks.length);
+  const markText = p => { if (!marked(p)) return ""; const c = {arrow: 0, circle: 0, free: 0, num: 0}; p.marks.forEach(k => c[k.t]++);
+    return [["矢印", c.arrow], ["丸", c.circle], ["線", c.free], ["番号", c.num]].filter(([, n]) => n).map(([k, n]) => k + n).join("・"); };
+  const rows = photos.map((p, i) => [i + 1, "photos/" + names[i], p.kind || "", stamp(p.t, "/", " ", ":"), p.lat.toFixed(6), p.lon.toFixed(6), p.alt == null ? "" : (+p.alt).toFixed(1),
+    Math.round(p.acc || 0), p.heading == null ? "" : p.heading.toFixed(1), p.heading == null ? "" : DIR16[Math.round(p.heading / 22.5) % 16],
+    p.heading == null ? "なし" : p.headingSrc === "manual" ? "手で直した" : "方位磁針", p.geo?.lithology_ja, p.geo?.formationAge_ja, p.geo?.group_ja, p.landform, p.geoObs, p.structure, p.note,
+    markText(p), marked(p) ? "photos_original/" + names[i] : ""]);
+  const anyMarked = photos.some(marked);
+  const csv = "﻿" + [head, ...rows].map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  // Google Earth（Pro）用：ZIPを開いたフォルダで map_GoogleEarth.kml を開くと、写真と矢印が出る
+  const kmlPts = photos.map((p, i) => `<Placemark><name>写真${z2(i + 1)}${p.kind ? `（${xmlEsc(p.kind)}）` : ""}</name><description><![CDATA[<img src="photos/${names[i]}" width="360"><br>${memoLines(p).map(esc).join("<br>")}]]></description>` +
+    `<Style><IconStyle><scale>1.2</scale>${p.heading == null ? "" : `<heading>${p.heading.toFixed(1)}</heading>`}<Icon><href>files/${p.heading == null ? "dot" : "arrow"}${KIND_FILE[p.kind] || ""}.png</href></Icon></IconStyle></Style>` +
+    `<Point><coordinates>${p.lon.toFixed(7)},${p.lat.toFixed(7)}</coordinates></Point></Placemark>`).join("\n");
+  const kmlLines = t.segs.filter(s => s.length > 1).map(s => `<LineString><tessellate>1</tessellate><coordinates>${s.map(q => `${q[1]},${q[0]}`).join(" ")}</coordinates></LineString>`).join("");
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xmlEsc(t.name)}</name>
+<Style id="trk"><LineStyle><color>ffe8731a</color><width>4</width></LineStyle></Style>
+<Folder><name>歩いた道</name><Placemark><name>${xmlEsc(t.name)}</name><styleUrl>#trk</styleUrl><MultiGeometry>${kmlLines}</MultiGeometry></Placemark></Folder>
+<Folder><name>写真（${photos.length}枚）</name>
+${kmlPts}
+</Folder></Document></kml>\n`;
+  const readme = "﻿" + [`TB現場調査サポートの記録：${t.name}`, `距離 ${t.km.toFixed(2)} km／写真 ${photos.length}枚`, "",
+    "■ 中身", "track.gpx …… 歩いた道と写真の地点（登山アプリ・地図ソフトで開けます）",
+    "photos\\ …… 写真。ファイルの中に位置・撮影方向（真北から時計回り）・日時・メモを書き込んでいます",
+    ...(anyMarked ? ["　　　　　 矢印・丸・線・番号を書き込んだ写真は、書き込みの入った形で入っています",
+                     "photos_original\\ …… 書き込みをした写真の、書き込む前の元の写真（同じファイル名）"] : []),
+    "photos.csv …… 写真の一覧表（Excelで開けます）。地質（自動）と撮影者のメモ（地質・地質構造・コメント）",
+    "map_GoogleEarth.kml …… Google Earth Pro で開くと、歩いた道と写真（向きの矢印つき）が出ます。このZIPを展開したフォルダのまま開いてください",
+    "", "■ 注意", "撮影方向は、スマホの方位磁針で測った向きを四国の偏角（西偏約7.7°）で真北に直したものです。数十度ずれることがあります。",
+    "自動の地質は、産総研 地質調査総合センター「20万分の1日本シームレス地質図V2」の凡例です。",
+    "背景図のデータはこのZIPには入っていません。", "", "田村ボーリング株式会社「TB現場調査サポート」"].join("\r\n") + "\r\n";
+  const files = [
+    {name: `${base}/README.txt`, data: enc.encode(readme), date: when},
+    {name: `${base}/track.gpx`, data: enc.encode(gpx), date: when},
+    {name: `${base}/photos.csv`, data: enc.encode(csv), date: when},
+    {name: `${base}/map_GoogleEarth.kml`, data: enc.encode(kml), date: when},
+  ];
+  // Google Earth の印も種類の色で（種類なしは今までのオレンジ）
+  for (const k of new Set(photos.map(p => KIND_FILE[p.kind] ? p.kind : ""))) {
+    const sfx = KIND_FILE[k] || "", color = kindColor(k) || "#e65100";
+    files.push({name: `${base}/files/arrow${sfx}.png`, data: await iconPng(true, color), date: when},
+               {name: `${base}/files/dot${sfx}.png`, data: await iconPng(false, color), date: when});
+  }
+  for (let i = 0; i < photos.length; i++) {
+    const p = photos[i], title = `写真${z2(i + 1)}`;
+    files.push({name: `${base}/photos/${names[i]}`, data: await jpegWithExif(p, title, marked(p) ? p.blobMarked : p.blob), date: p.t});
+    if (marked(p)) files.push({name: `${base}/photos_original/${names[i]}`, data: await jpegWithExif(p, title + "（元）"), date: p.t});
+  }
+  return new File([makeZip(files)], `${base}.zip`, {type: "application/zip"});
+}
+function saveFile(f){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(f); a.download = f.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$("#tracks").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const id = b.closest("li").dataset.id, list = store.get(TRACKS_KEY, []), t = list.find(x => x.id === id);
+  if (!t) return;
+  if (b.dataset.act === "show") toggleTrack(t);
+  if (b.dataset.act === "replace") { replaceTarget = id; $("#gpx-replace").click(); }
+  if (b.dataset.act === "restore") restoreTrack(id);
+  if (b.dataset.act === "dl") dlTrack(t);
+  if (b.dataset.act === "save" || b.dataset.act === "send") {
+    // 写真のある記録は ZIP（GPX＋写真＋一覧表＋Google Earth用）、ない記録は GPX だけ
+    let f;
+    try {
+      if (t.photoCount) toast("写真をまとめています…", 8000);
+      f = await buildPackage(t);
+    } catch (err) { return toast("ファイルを作れませんでした（" + err.message + "）。", 6000); }
+    const zip = f.name.endsWith(".zip"), mb = f.size / 1048576;
+    const sizeNote = zip ? `（${mb.toFixed(1)} MB）` : "";
+    if (zip && mb > 20) toast(`ファイルが ${mb.toFixed(0)} MB あり、メールで送れないことがあります。そのときは写真を何回かに分けて記録してください。`, 7000);
+    if (b.dataset.act === "save") { saveFile(f); toast(`ファイル（${zip ? "ZIP：写真つき" : "GPX"}）に保存しました${sizeNote}。`, 4000); }
+    else if (navigator.canShare && navigator.canShare({files: [f]})) {
+      try { await navigator.share({files: [f], title: t.name, text: `TB現場調査サポートの記録：${t.name}（${t.km.toFixed(2)} km${t.photoCount ? `・写真${t.photoCount}枚` : ""}）`}); }
+      catch (err) { if (err.name !== "AbortError") toast("送れませんでした。「ファイルに保存」してから送ってください。", 4000); }
+    } else { saveFile(f); toast(`このブラウザでは直接送れないため、ファイルに保存しました${sizeNote}。メールに添付して送ってください。`, 5000); }
+  }
+  if (b.dataset.act === "del") {
+    if (!confirm(`「${t.name}」を消します${t.photoCount ? `（写真${t.photoCount}枚も消えます）` : ""}。消すと元に戻せません。会社に送り終えていますか？`)) return;
+    if (shownTracks[id]) { trackLayer.removeLayer(shownTracks[id]); delete shownTracks[id]; }
+    hideTrackPhotos(id);
+    if (t.recStart) await pdb.delRec(t.recStart).catch(() => {});
+    store.set(TRACKS_KEY, list.filter(x => x.id !== id)); renderTracks();
+  }
+});
+// ほかのアプリの記録（GPX）を読み込む
+function parseGpx(text, filename){
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  if (doc.querySelector("parsererror")) throw new Error("GPXファイルとして読めませんでした");
+  const ptOf = el => {
+    const ele = el.getElementsByTagName("ele")[0], tm = el.getElementsByTagName("time")[0];
+    return [+(+el.getAttribute("lat")).toFixed(7), +(+el.getAttribute("lon")).toFixed(7),
+            ele ? +(+ele.textContent).toFixed(1) : null, tm ? Date.parse(tm.textContent) || null : null];
+  };
+  let segs = [...doc.getElementsByTagName("trkseg")].map(s => [...s.getElementsByTagName("trkpt")].map(ptOf));
+  if (!segs.some(s => s.length)) segs = [...doc.getElementsByTagName("rte")].map(r => [...r.getElementsByTagName("rtept")].map(ptOf));
+  segs = segs.map(s => s.filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]))).filter(s => s.length);
+  if (!segs.length) throw new Error("道の記録（点）が入っていませんでした");
+  const nm = doc.querySelector("trk > name, metadata > name, rte > name");
+  return summarize(segs, (nm && nm.textContent.trim()) || filename.replace(/\.gpx$/i, ""), "import");
+}
+$("#gpx-in").addEventListener("change", async e => {
+  const files = [...e.target.files]; e.target.value = "";
+  for (const f of files) {
+    try {
+      const t = parseGpx(await f.text(), f.name);
+      const list = store.get(TRACKS_KEY, []); list.unshift(t);
+      if (store.set(TRACKS_KEY, list)) { renderTracks(); toggleTrack(t); toast(`読み込みました：${t.name}（${t.km.toFixed(2)} km）`, 4000); }
+    } catch (err) { toast(`${f.name}：${err.message}`, 5000); }
+  }
+});
+step("保存した記録", renderTracks);
+
+// ---------- ポケットモード：画面は点けたまま真っ黒にし、さわっても反応しないようにして記録を続ける ----------
+// Webのアプリは、画面を消す（ロックする）と位置を受け取れない（スマホの決まり）。そのかわりの使い方。
+// 有機ELの画面は黒い所がほとんど電気を使わないので、地図を出し続けるより電池の減りが少ない。
+const pocket = {on: false, timer: null, hold: null};
+function pocketUI(){
+  if (!pocket.on) return;
+  const d = rec.data, n = new Date();
+  $("#pk-state").textContent = d && d.running ? "● 記録中" : "一時停止中";
+  $("#pk-km").textContent = (d ? d.km : 0).toFixed(2) + " km";
+  $("#pk-time").textContent = "歩いた時間 " + fmtTime(recElapsed());
+  $("#pk-clock").textContent = `${n.getHours()}:${z2(n.getMinutes())}`;
+  // 同じ場所に文字を出し続けると画面に焼き付くので、1分ごとに少しずらす
+  const k = Math.floor(Date.now() / 60000) % 5;
+  $("#pocket .pk-box").style.transform = `translate(${[0, -24, 24, -12, 12][k]}px, ${[0, -40, 40, 20, -20][k]}px)`;
+}
+async function pocketOn(){
+  if (!rec.data || !rec.data.running) return toast("ポケットモードは、記録しているあいだに使えます。", 3500);
+  pocket.on = true; $("#pocket").hidden = false;
+  $("#rec-wake").checked = true;
+  await keepAwake(true);
+  if (!rec.wake) toast("このブラウザは画面を点けたままにできないようです。スマホの設定で「自動ロック」を長め（または「なし」）にしてください。", 7000);
+  pocketUI(); clearInterval(pocket.timer); pocket.timer = setInterval(pocketUI, 5000);
+}
+function pocketOff(){
+  pocket.on = false; $("#pocket").hidden = true; $("#pocket").classList.remove("holding");
+  clearInterval(pocket.timer); clearTimeout(pocket.hold);
+  toast("ポケットモードを終えました。記録は続いています。");
+}
+$("#rec-pocket").addEventListener("click", pocketOn);
+(() => {
+  const el = $("#pocket");
+  const cancel = () => { clearTimeout(pocket.hold); el.classList.remove("holding"); };
+  el.addEventListener("pointerdown", e => { e.preventDefault(); cancel(); void el.offsetWidth; el.classList.add("holding"); pocket.hold = setTimeout(pocketOff, 2000); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => el.addEventListener(t, cancel));
+  ["contextmenu", "touchstart", "touchmove", "click", "dblclick"].forEach(t => el.addEventListener(t, e => e.preventDefault(), {passive: false}));
+})();
+
+// ---------- 道をほかのアプリのGPXに差し替える（写真とメモはそのまま） ----------
+// 長い区間は登山アプリ（画面を消しても記録できる）で道を記録し、写真とメモはこのアプリで撮る。
+// あとでその登山アプリのGPXを読み込むと、このアプリの写真と1つの記録に合わさる。元の道は控えに残し、戻せる。
+let replaceTarget = null;
+$("#gpx-replace").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  const id = replaceTarget; replaceTarget = null;
+  if (!f || !id) return;
+  let imp;
+  try { imp = parseGpx(await f.text(), f.name); } catch (err) { return toast(`${f.name}：${err.message}`, 5000); }
+  const list = store.get(TRACKS_KEY, []), t = list.find(x => x.id === id);
+  if (!t) return;
+  const photos = t.recStart ? await pdb.byRec(t.recStart).catch(() => []) : [];
+  const times = imp.segs.flat().map(p => p[3]).filter(Boolean);
+  let note;
+  if (times.length) {
+    const a = Math.min(...times), b = Math.max(...times);
+    const inside = photos.filter(p => p.t >= a - 600000 && p.t <= b + 600000).length;
+    note = `読み込む道：${fmtClock(a)}〜${fmtClock(b)}（${imp.km.toFixed(2)} km）`;
+    if (photos.length) note += `\nこの記録の写真${photos.length}枚のうち、その時間内（前後10分を含む）に撮ったもの：${inside}枚`;
+    if (photos.length && inside === 0) note += "\n※写真と時間が合いません。別の日の記録ではないか確かめてください。";
+  } else note = `読み込む道には時刻が入っていません（${imp.km.toFixed(2)} km）。写真と同じ日の記録か確かめてください。`;
+  if (!confirm(`「${t.name}」の道を、${f.name} の道に差し替えます。写真とメモはそのまま残ります。\n\n${note}\n\n差し替えたあとも「元の道に戻す」で戻せます。よろしいですか？`)) return;
+  if (!t.orig) t.orig = {segs: t.segs, km: t.km, sec: t.sec, n: t.n};
+  Object.assign(t, {segs: imp.segs, km: imp.km, n: imp.n, replacedFrom: f.name});
+  if (imp.sec) t.sec = imp.sec;
+  if (!store.set(TRACKS_KEY, list)) return;
+  if (shownTracks[id]) { toggleTrack(t); toggleTrack(t); }
+  renderTracks();
+  toast(`道を差し替えました（${imp.km.toFixed(2)} km）。写真${photos.length}枚はそのままです。`, 4500);
+});
+function restoreTrack(id){
+  const list = store.get(TRACKS_KEY, []), t = list.find(x => x.id === id);
+  if (!t || !t.orig) return;
+  if (!confirm(`「${t.name}」の道を、このアプリで記録した元の道に戻します。よろしいですか？`)) return;
+  Object.assign(t, t.orig); delete t.orig; delete t.replacedFrom;
+  if (!store.set(TRACKS_KEY, list)) return;
+  if (shownTracks[id]) { toggleTrack(t); toggleTrack(t); }
+  renderTracks(); toast("元の道に戻しました。");
+}
+
+// アドレスの後ろの指定で開き方を変える（例：?tab=rec&sheet=half、?at=34.3,134.0）
+step("開き方の指定", () => {
+  const q = new URLSearchParams(location.search);
+  if (q.get("tab")) openTab(q.get("tab"), q.get("sheet") || "half");
+  const at = (q.get("at") || "").split(",").map(Number);
+  if (at.length === 2 && at.every(Number.isFinite)) {
+    map.setView(at, 12);
+    map.fire("click", {latlng: L.latLng(at)});
+  }
+});
+window.__appReady = true;   // ここまで来れば準備完了（途中で止まったときの知らせに使う）
+</script>
+</body>
+</html>

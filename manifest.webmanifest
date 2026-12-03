@@ -1,0 +1,17 @@
+{
+  "name": "TB現場調査サポート",
+  "short_name": "TB現場調査",
+  "description": "地質踏査と現場の状況を、位置・向き・写真・メモで記録して伝える。地質図も重ねて見られる。",
+  "lang": "ja",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f5f0",
+  "theme_color": "#1f3b5a",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
